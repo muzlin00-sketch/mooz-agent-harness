@@ -1,6 +1,6 @@
 {
   "_comment": "本机 SSH 隧道唯一登记源。新增隧道只改这里，不要另写一个专用脚本。owner=project 的条目只读（由项目侧 tunnel-daemon 管），本工具绝不启动或停止它。",
-  "_updated": "2026-11-29",
+  "_updated": "2026-12-19",
   "_vars": "地址一律写成 $VAR 引用：本表只描述结构（名称/归属/启用/端口/说明），真实地址放 ~/.agents/local/ops/tunnels.local.json（git 外，模板见 tunnels.local.example.json）。tunnel-manager.ps1 先读本表、再读变量表、再解析引用；任何引用解析不出来就 fail-closed 并点名缺哪个变量，绝不用空值去连。",
   "_varsFile": "~/.agents/local/ops/tunnels.local.json",
   "_varsExample": "tunnels.local.example.json",
@@ -8,38 +8,38 @@
     {
       "name": "dsh-remote",
       "owner": "dsh",
-      "enabled": false,
+      "enabled": true,
       "host": "$REMOTE_PROD",
       "user": "$SSH_USER",
       "key": "$SSH_KEY_DEFAULT",
       "forwards": [
         "127.0.0.1:18443:127.0.0.1:28459"
       ],
-      "note": "公网入口（地址由本机变量表提供） -> 远程中转 nginx 443 -> 回环 18443 -> 本机固定入口 28459 -> DSH 当前端口（Hub 模板默认禁用：同步到新机器前必须在本机 tunnels.local.json 填变量并显式启用）"
+      "note": "公网入口 -> 远程中转 nginx 443 -> 18443 -> 本机固定入口 28459 -> DSH 当前端口。2026-12-19 起与 18444/18445 三路同时承载（nginx least_conn），并由守护自愈。"
     },
     {
       "name": "dsh-remote-b",
       "owner": "dsh",
-      "enabled": false,
+      "enabled": true,
       "host": "$REMOTE_PROD",
       "user": "$SSH_USER",
       "key": "$SSH_KEY_DEFAULT",
       "forwards": [
         "127.0.0.1:18444:127.0.0.1:28459"
       ],
-      "note": "主通道 18443 的备份：远程中转 nginx upstream 的 backup server，只在 18443 不可用时接管；转发到同一个本机固定入口 28459（Hub 模板默认禁用：同步到新机器前必须在本机 tunnels.local.json 填变量并显式启用）"
+      "note": "三路并行之一：nginx upstream active（least_conn，max_fails=2）；转发到同一个本机固定入口 28459。单路失效时 nginx 绕开、守护自动重建。"
     },
     {
       "name": "dsh-remote-c",
       "owner": "dsh",
-      "enabled": false,
+      "enabled": true,
       "host": "$REMOTE_PROD",
       "user": "$SSH_USER",
       "key": "$SSH_KEY_DEFAULT",
       "forwards": [
         "127.0.0.1:18445:127.0.0.1:28459"
       ],
-      "note": "端口池第三条：18443/18444 都被旧会话占住时仍能绑上（Hub 模板默认禁用：同步到新机器前必须在本机 tunnels.local.json 填变量并显式启用）"
+      "note": "三路并行之一：nginx upstream active（least_conn，max_fails=2）；转发到同一个本机固定入口 28459。单路失效时 nginx 绕开、守护自动重建。"
     },
     {
       "name": "img-share",
