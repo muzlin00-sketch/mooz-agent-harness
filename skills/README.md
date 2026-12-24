@@ -2,7 +2,7 @@
 
 > 自动从各技能 SKILL.md 与 agents/openai.yaml 生成；名称、简介修改源文件后运行知识库生成器。
 
-技能是即时流程；详细知识查[知识库](../knowledge/知识库/README.md)。新建/更新技能先读[技能编写规范](./skill-authoring/SKILL.md)，首次使用先读[共享规则](../AGENTS.md)。共 46 项（只列共享技能：SKILL.md 标了 `metadata.visibility: private` 的本机私有技能不写入本目录）。
+技能是即时流程；详细知识查[知识库](../knowledge/知识库/README.md)。新建/更新技能先读[技能编写规范](./skill-authoring/SKILL.md)，首次使用先读[共享规则](../AGENTS.md)。共 47 项（只列共享技能：SKILL.md 标了 `metadata.visibility: private` 的本机私有技能不写入本目录）。
 
 | 技能名 | 标识符 | 用途 / 触发条件 | 入口位置 |
 |---|---|---|---|
@@ -47,6 +47,7 @@
 | [界面构建与质量](<ui-build/SKILL.md>) | `ui-build` | 做网页、前端页面或组件、落地页、海报、封面、logo、PPT、PDF / 简历排版、图标等界面或视觉产出时使用；觉得页面太丑、模板感重或有明显 AI 味，需要重新设计或改版时也使用。纯 AI 出图转 `image-agent`，界面文案编写或审校转 `product-copywriting`。 | `ui-build/SKILL.md` |
 | [上游模型人民币计价](<upstream-model-pricing/SKILL.md>) | `upstream-model-pricing` | 当需要查询、拉取、核对或对比 12AI / GRS 等上游 AI 中转平台的实时在售模型型号、本账号分组开通情况、真实人民币价格（含 billing_expr 阶梯表达式、分组倍率、按次计费与 GRS credits 折算），或做上架前真调探活时使用。也用于把上游价换算成下游业务报价前的成本核对。不适用于具体业务项目后台的私有积分定价写入，也不适用于本地 GPU 模型的部署与推理成本核算。 | `upstream-model-pricing/SKILL.md` |
 | [技能子代理（视频生成）](<video-gen-agent/SKILL.md>) | `video-gen-agent` | 统一处理视频生成与相邻的视频内容制作任务，包括文生/图生/首尾帧/多参考生成、现有分镜转视频、真人动作迁移、口播宣传片分段设计，以及游戏关键镜头制作。按素材与交付目标路由到对应子技能，再按可用能力选择云端或本机调用通道。纯视频分析/转写走 douyin-video-analysis，独立音频制作走 ai-audio-video-deploy 或 voice 技能，3D 资产与抠像分别走 hunyuan-3d、matting-quick-call。 | `video-gen-agent/SKILL.md` |
+| [视频生成提示词编写](<video-prompt-writing/SKILL.md>) | `video-prompt-writing` | 编写、润色或根据成片效果返修 AI 视频生成提示词（适配全能多模态参考、图生视频、首尾帧及文生视频）。从故事创意、参考图或镜头说明起草自然客观的导演画面描述，或排查成片“像 PPT 不动、平光手办、动作机械、空间瞬移、背景崩坏”并改词改素材时使用。不负责具体 API/脚本调用与轮询（转 video-gen-agent 或 dreamina-canvas-cli），不负责已有线稿分镜板的逐帧读镜与预处理（先走 video-gen-agent/subskills/storyboard-to-video），也不用于纯静态图片生成提示词（转 image-agent）。 | `video-prompt-writing/SKILL.md` |
 | [配音指导](<voice-direction/SKILL.md>) | `voice-direction` | 角色配音与语音情绪指导：任何文字转语音任务（平台配音、宣传片旁白、批量台词）动手前都要先用本技能定参考音、情绪方向与控制方式（文本描述或八维情绪向量），再提交；以试听为主、结合音高起伏语速及 ASR 证据复核。需要选参考、调情绪参数或判断配音是否贴合语境时使用；实际调用与排障见本文下方命令。 | `voice-direction/SKILL.md` |
 | [语音 API 与本机调用](<voice-quick-call/SKILL.md>) | `voice-quick-call` | 语音调用与批量生产。若目标是某个业务平台，配音必须走该平台自己的配音接口（与前端配音页同一接口，端点与鉴权见该平台项目正本）；本技能 worker 只用于无平台接入的独立音频生产，默认走已配置的远程推理节点（按本机配置 endpoints.* 解析），不可达时回退本机；提供克隆音色、语音转写（默认远程节点，可回退本机）、参考音构建、音频分析和本机 worker 管理。用于单句与批量配音、转写和语音排障。 | `voice-quick-call/SKILL.md` |
 | [公开搜索备用通道](<web-research-free/SKILL.md>) | `web-research-free` | 原生联网搜索不可用时，使用无需 API key 的 DuckDuckGo Lite 与 GitHub 公开仓库、问题和用户检索；用于低频资料查找与备用搜索，不保证网站始终可达。 | `web-research-free/SKILL.md` |

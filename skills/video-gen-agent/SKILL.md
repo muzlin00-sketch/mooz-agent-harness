@@ -14,6 +14,7 @@ scope: work
 | 任务形态 | 按需读取 |
 |---|---|
 | 文生、图生、首尾帧或多参考生成，通道和模型选择 | 本页「调用方法」及[视频生成领域地图](../../knowledge/知识库/内容制作类/视频生成领域地图.md)，型号能力读[视频模型能力目录](../../knowledge/知识库/内容制作类/视频模型能力目录.md) |
+| 编写、润色或根据成片效果返修视频提示词（自然客观的导演画面描述） | [视频生成提示词编写](../video-prompt-writing/SKILL.md) |
 | 已有导演分镜、设定图与成品镜头参考，需要读镜、整理素材并写视频提示词 | [分镜转视频](subskills/storyboard-to-video/SKILL.md) |
 | 真人舞蹈或动作要迁移到指定角色与场景 | [真人动作迁移](subskills/dance-motion-transfer/SKILL.md) |
 | 口播稿转宣传片分段方案、画面描述和参考图 | [宣传片分段制作](subskills/research-film-production/SKILL.md) |

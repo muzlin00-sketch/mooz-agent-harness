@@ -66,13 +66,33 @@ const CONFIG = {
     },
     'seedance-2.5': {
       durationMin: 4, durationMax: 30,
-      resolutions: ['480p', '720p'],
-      ratios: null,
+      resolutions: ['480p', '720p', '1080p'],
+      ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
       defaultResolution: '720p', defaultRatio: '16:9',
       refs: { images: 30, videos: 10, audios: 3 },
       audioField: true, audioDefault: true,
       note: '更长成片（最长 30s）、更多参考素材；支持首尾帧',
-      online: false, // 2026-10-16 实测：当前账号 503 No available channel
+      online: true, // 2026-12-23 实测：/api/pricing 与 /v1/models 均已开通
+    },
+    'seedance-2.5-flash': {
+      durationMin: 4, durationMax: 30,
+      resolutions: ['480p', '720p'],
+      ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+      defaultResolution: '720p', defaultRatio: '16:9',
+      refs: { images: 30, videos: 10, audios: 3 },
+      audioField: true, audioDefault: true,
+      note: '2.5 快速版（最长 30s）',
+      online: true, // 2026-12-23 实测：已开通
+    },
+    'seedance-2.6': {
+      durationMin: 4, durationMax: 30,
+      resolutions: ['720p', '1080p', '4k'],
+      ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+      defaultResolution: '720p', defaultRatio: '16:9',
+      refs: { images: 30, videos: 10, audios: 3 },
+      audioField: true, audioDefault: true,
+      note: '最新旗舰（720p起跳，最高4K 10bit，取消480p与样片模式，高动态与指令遵循更稳）',
+      online: true, // 2026-12-23 实测：/api/pricing 与 /v1/models 均已开通
     },
     'veo-3.1-generate-preview': {
       durationSet: [4, 6, 8],

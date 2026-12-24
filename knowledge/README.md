@@ -11,4 +11,4 @@ node "$env:USERPROFILE/.agents/knowledge/tools/gen-readme.mjs"
 node "$env:USERPROFILE/.agents/knowledge/tools/check.mjs"
 ```
 
-共 73 条资料、46 个共享技能。项目原文仍留项目，不会被 external 指针带入共享备份。
+共 73 条资料、47 个共享技能。项目原文仍留项目，不会被 external 指针带入共享备份。
