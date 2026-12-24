@@ -1,6 +1,6 @@
 {
   "_comment": "本机 SSH 隧道唯一登记源。新增隧道只改这里，不要另写一个专用脚本。owner=project 的条目只读（由项目侧 tunnel-daemon 管），本工具绝不启动或停止它。",
-  "_updated": "2026-12-19",
+  "_updated": "2026-12-24",
   "_vars": "地址一律写成 $VAR 引用：本表只描述结构（名称/归属/启用/端口/说明），真实地址放 ~/.agents/local/ops/tunnels.local.json（git 外，模板见 tunnels.local.example.json）。tunnel-manager.ps1 先读本表、再读变量表、再解析引用；任何引用解析不出来就 fail-closed 并点名缺哪个变量，绝不用空值去连。",
   "_varsFile": "~/.agents/local/ops/tunnels.local.json",
   "_varsExample": "tunnels.local.example.json",
@@ -40,6 +40,18 @@
         "127.0.0.1:18445:127.0.0.1:28459"
       ],
       "note": "三路并行之一：nginx upstream active（least_conn，max_fails=2）；转发到同一个本机固定入口 28459。单路失效时 nginx 绕开、守护自动重建。"
+    },
+    {
+      "name": "legado-egress",
+      "owner": "dsh",
+      "enabled": true,
+      "host": "$REMOTE_PROD",
+      "user": "$SSH_USER",
+      "key": "$SSH_KEY_DEFAULT",
+      "forwards": [
+        "127.0.0.1:17897:127.0.0.1:17898"
+      ],
+      "note": "legado-web 书源出站专用：HK 回环 17897 → 本机直连 SOCKS5 17898；由统一 tunnel-manager 托管，HK 网关在通道不可达时回退公网直连。不是 DSH 远控链路。"
     },
     {
       "name": "img-share",
