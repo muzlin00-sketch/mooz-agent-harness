@@ -1,0 +1,4 @@
+interface:
+  display_name: "视频生成提示词编写"
+  short_description: "用客观准确的导演语言编写与返修 AI 视频生成提示词，杜绝机械规则腔"
+  default_prompt: "使用 $video-prompt-writing 按导演视角编写或返修视频生成提示词，并检查参考素材职责冲突"

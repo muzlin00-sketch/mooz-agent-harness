@@ -25,7 +25,7 @@
       "owner": "local",
       "status": "active",
       "authority": "implementation",
-      "updated": "2026-12-16",
+      "updated": "2026-12-24",
       "tags": [
         "Seedance",
         "即梦",
@@ -35,7 +35,8 @@
       ],
       "supersedes": null,
       "related_skills": [
-        "video-gen-agent"
+        "video-gen-agent",
+        "video-prompt-writing"
       ],
       "source": "local",
       "category": "内容制作类",
