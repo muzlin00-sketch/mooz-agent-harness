@@ -295,7 +295,7 @@ test('3b', '容器本身是链接时断开并保留原有链接', () => {
   // 造老形态：容器 ~/.agents/skills 变成指向 codex 视图的链接
   const box = path.join(home, '.agents', 'skills');
   fs.rmSync(box, { recursive: true, force: true });
-  fs.symlinkSync(codex, box);
+  symlink(codex, box);
   // codex 里已有一条指向仓库的技能链接
   symlink(path.join(skills, 'alpha'), path.join(codex, 'alpha'));
 
@@ -394,10 +394,10 @@ test('3e', '容器断开时工具入口一并改指总库', () => {
   const { home, codex } = makeHome();
   const box = path.join(home, '.agents', 'skills');
   fs.rmSync(box, { recursive: true, force: true });
-  fs.symlinkSync(codex, box);
+  symlink(codex, box);
   const claude = path.join(home, '.claude', 'skills');
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
-  fs.symlinkSync(codex, claude);
+  symlink(codex, claude);
 
   const r = runJson(['apply'], { home, repo });
   assert(r.data, `--json 解析失败：${r.out}${r.err}`);

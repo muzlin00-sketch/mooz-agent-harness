@@ -10,9 +10,10 @@
  *   ~/.claude/CLAUDE.md      Claude Code（文件名不同）
  *
  * 链接形态按平台择优（见 createSymlink）：
- *   - Windows 优先**硬链接**，失败再退符号链接。理由：创建符号链接需要开发者模式或管理员权限，
+ *   - Windows 上文件链接优先**硬链接**，失败再退符号链接。理由：创建符号链接需要开发者模式或管理员权限，
  *     普通用户机器上会直接 EPERM；硬链接无此门槛，且同卷内语义足够（同一份数据）。
- *   - macOS / Linux 用符号链接（无权限门槛，且能跨卷、能指向目录）。
+ *     目录链接优先 **junction**（无权限门槛，目标容器尚不存在也能建），失败再退 'dir' 符号链接。
+ *   - macOS / Linux 用符号链接（无权限门槛，且能跨卷；目录链接用 'dir' 类型）。
  * 两种形态「指向真源」的判据不同：符号链接看 realpath 是否等于真源；硬链接看 inode 是否相同
  * （其 realpath 返回自身路径，永远不等于真源）。plan/status 的判定已分别处理，不要只认一种。
  *
@@ -30,8 +31,8 @@
  *   6. 入口父目录不存在 -> skipped，不算错误（DSH 可能压根没装在这台机器上）。
  *   7. 真源必须存在、是普通文件、非空，否则 exit 1。
  *   8. 仓库路径：AGENT_ASSET_REPO -> 本机配置 ~/.agents/config/local.json 的 paths.asset-repo -> exit 1。
- *   9. 跨平台：POSIX 用 symlink(target, link)；Windows 用 symlink(target, link, 'file')，
- *      权限不足时给明确处置建议而不是抛栈。
+ *   9. 跨平台：POSIX 用 symlink(target, link)（目录用 'dir'）；Windows 文件用 symlink(target, link, 'file')，
+ *      目录用 junction 再退 'dir'，权限不足时给明确处置建议而不是抛栈。
  *
  * 用法：
  *   node scripts/link-agents.mjs status [--json]
@@ -174,6 +175,7 @@ function inspectDirLink(abs, containerTarget, entry) {
     rel: entry.rel,
     path: abs,
     required: entry.required !== false,
+    dirLink: true,
     parentExists: (statOrNull(parentDir) || {isDirectory: () => false}).isDirectory(),
     form: 'missing',
     linkTarget: null,
@@ -488,8 +490,25 @@ function renderPlan(plan, {command}) {
 
 // ---------------------------------------------------------------- apply
 
-function createSymlink(target, link) {
+function createSymlink(target, link, {dir = false} = {}) {
   if (WIN) {
+    if (dir === true) {
+      // 目录链接在 Windows 上优先用 junction：不需要开发者模式/管理员权限，
+      // 且目标容器目录尚不存在时也能先建（首次 hub-maintenance 先跑 link-agents 再跑 bootstrap-skills）。
+      try {
+        fs.symlinkSync(target, link, 'junction');
+      } catch (eJunction) {
+        try {
+          fs.symlinkSync(target, link, 'dir');
+        } catch (eDir) {
+          throw new Error(
+            `Windows 建目录链接失败（junction ${eJunction.code}，目录符号链接 ${eDir.code}）。` +
+              `目标：${target}`
+          );
+        }
+      }
+      return;
+    }
     // Windows 上符号链接需要开发者模式或管理员权限，而硬链接两个都不需要。
     // 真源文件与入口文件通常在同一个卷上（都在用户目录下），优先硬链接；
     // 跨卷（EPERM/EXDEV）或目标在别的盘时才退回符号链接。
@@ -506,8 +525,28 @@ function createSymlink(target, link) {
       }
     }
   } else {
-    fs.symlinkSync(target, link);
+    if (dir === true) fs.symlinkSync(target, link, 'dir');
+    else fs.symlinkSync(target, link);
   }
+}
+
+/**
+ * 删除被替换的旧入口。目录链接（Windows junction / POSIX 目录符号链接）只删链接本身，绝不递归删除：
+ * 先 unlinkSync；遇到老版本 Node / 文件系统对 junction 报 EPERM/EISDIR 时确认仍是链接，再退 rmdirSync。
+ */
+function removeEntry(r) {
+  if (WIN && r.dirLink === true) {
+    try {
+      fs.unlinkSync(r.path);
+      return;
+    } catch (e) {
+      const lst = lstatOrNull(r.path);
+      if ((e.code !== 'EPERM' && e.code !== 'EISDIR') || !lst || !lst.isSymbolicLink()) throw e;
+      fs.rmdirSync(r.path); // 非递归：只移除 junction 自身，不会删除目标目录里的内容
+      return;
+    }
+  }
+  fs.unlinkSync(r.path);
 }
 
 /** 执行计划。返回 {actions, failures}。任何一步失败都只影响该条目，其余继续。 */
@@ -545,8 +584,8 @@ function applyPlan(plan, {dryRun}) {
         actions.push({path: r.path, op: r.form === 'missing' ? 'create' : 'replace', backup: backupPath, wouldUnlink: unlinked});
         continue;
       }
-      if (r.form !== 'missing') fs.unlinkSync(r.path);
-      createSymlink(r.sourceOverride || plan.source, r.path);
+      if (r.form !== 'missing') removeEntry(r);
+      createSymlink(r.sourceOverride || plan.source, r.path, {dir: r.dirLink === true});
       actions.push({path: r.path, op: r.form === 'missing' ? 'create' : 'replace', backup: backupPath, unlinked});
     } catch (e) {
       failures.push({path: r.path, error: e.message});

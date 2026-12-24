@@ -122,6 +122,46 @@ const canSymlink = (() => {
 })();
 
 /**
+ * 造链接的 fixture 辅助。
+ * 文件形态在无符号链接权限时退回硬链接；目录形态不依赖 symlink 权限：
+ * Windows 用 'junction'（普通用户即可创建），其它平台用 'dir' 符号链接。
+ */
+function makeLink(target, at, {dir = false} = {}) {
+  if (dir) {
+    if (WIN) fs.symlinkSync(target, at, 'junction');
+    else fs.symlinkSync(target, at, 'dir');
+    return 'dirlink';
+  }
+  if (canSymlink) {
+    fs.symlinkSync(target, at);
+    return 'symlink';
+  }
+  fs.linkSync(target, at);
+  return 'hardlink';
+}
+
+/** 目录链接是否指向 target（不要求 target 已存在，只看链接本身记录的目标）。 */
+const isDirLinkTo = (at, target) => {
+  const st = lstat(at);
+  if (!st || !st.isSymbolicLink()) return false;
+  try {
+    const got = path.resolve(fs.readlinkSync(at));
+    const want = path.resolve(target);
+    return WIN ? got.toLowerCase() === want.toLowerCase() : got === want;
+  } catch {
+    return false;
+  }
+};
+
+/** Windows 重解析点 tag：0xa0000003 = junction（mount point），读不到返回 null。 */
+function reparseTag(p) {
+  if (!WIN) return null;
+  const r = spawnSync('fsutil', ['reparsepoint', 'query', p], {encoding: 'utf8'});
+  const m = r.status === 0 ? /0x[0-9a-f]{8}/i.exec(r.stdout || '') : null;
+  return m ? m[0].toLowerCase() : null;
+}
+
+/**
  * 造一个隔离环境。
  * entries: {'.agents/AGENTS.md': 'regular'|'hardlink'|'symlink-source'|'symlink-other'|'missing'|'directory', ...}
  *
@@ -141,15 +181,6 @@ function makeEnv(spec = {}) {
   }
   const otherTarget = path.join(root, 'other.md');
   fs.writeFileSync(otherTarget, '旧真源副本\n');
-
-  const makeLink = (target, at) => {
-    if (canSymlink) {
-      fs.symlinkSync(target, at);
-      return 'symlink';
-    }
-    fs.linkSync(target, at);
-    return 'hardlink';
-  };
 
   const entries = spec.entries || {};
   for (const [rel, kind] of Object.entries(entries)) {
@@ -180,11 +211,9 @@ function makeEnv(spec = {}) {
     if (spec.skillsLink === 'wrong') {
       const other = path.join(root, 'other-skills');
       fs.mkdirSync(other, {recursive: true});
-      makeLink(other, linkAt);
-    } else if (canSymlink) {
-      fs.symlinkSync(container, linkAt);
+      makeLink(other, linkAt, {dir: true});
     } else {
-      fs.mkdirSync(linkAt, {recursive: true});
+      makeLink(container, linkAt, {dir: true});
     }
   }
 
@@ -519,6 +548,69 @@ function makeHardlinkGroup(env, spec) {
   const r2 = run(['apply', '--json'], {home: env.home, repo: env.repo});
   const d2 = json(r2);
   check('C185 同一 home 第二次 apply 为 0 动作（幂等）', r2.code === 0 && d2.actualActions === 0 && d2.failures.length === 0, `code=${r2.code} actual=${d2.actualActions}`);
+}
+
+// 18) 目录链接：容器尚不存在时创建（首次 apply / 幂等 / 就绪）
+{
+  const env = makeEnv({entries: {}});
+  for (const rel of ['.claude', '.zcode']) fs.mkdirSync(path.join(env.home, rel), {recursive: true});
+  const container = path.join(env.home, '.agents', 'skills');
+  const links = [path.join(env.home, '.claude', 'skills'), path.join(env.home, '.zcode', 'skills')];
+  check('C190 fixture：.claude/.zcode 父目录存在而容器缺失', !fs.existsSync(container) && links.every(l => fs.statSync(path.dirname(l)).isDirectory()), `containerExists=${fs.existsSync(container)}`);
+
+  const r = run(['apply', '--json'], {home: env.home, repo: env.repo});
+  const d = json(r);
+  const rows = Object.fromEntries(d.entries.filter(e => e.rel === '.claude/skills' || e.rel === '.zcode/skills').map(e => [e.rel, e]));
+  check('C191 容器缺失时 apply 退出码 0，.claude/skills 与 .zcode/skills 均被创建为指向容器的目录链接',
+    r.code === 0 && d.failures.length === 0 && rows['.claude/skills'] && rows['.zcode/skills'] && rows['.claude/skills'].action === 'create' && rows['.zcode/skills'].action === 'create' && rows['.claude/skills'].dirLink === true && rows['.zcode/skills'].dirLink === true && links.every(l => isDirLinkTo(l, container)),
+    `code=${r.code} failures=${JSON.stringify(d.failures)} rows=${JSON.stringify(rows)}`);
+  check('C192 目标容器目录尚不存在时也成功建目录链接（不被预检阻断）', !fs.existsSync(container) && links.every(l => lstat(l) && lstat(l).isSymbolicLink()), `containerExists=${fs.existsSync(container)} links=${JSON.stringify(links.map(l => lstat(l) && {symlink: lstat(l).isSymbolicLink()}))}`);
+  if (WIN) {
+    check('C193 Windows 上创建的目录链接是 junction（重解析点 0xa0000003）', links.every(l => reparseTag(l) === '0xa0000003'), links.map(l => `${path.basename(path.dirname(l))}/skills=${reparseTag(l)}`).join(' '));
+  } else {
+    check('C193 非 Windows 上创建的目录链接是指向容器的目录符号链接', links.every(l => isDirLinkTo(l, container)), '');
+  }
+
+  const r2 = run(['apply', '--json'], {home: env.home, repo: env.repo});
+  const d2 = json(r2);
+  check('C194 第二次 apply 动作数为 0（目录链接幂等）', r2.code === 0 && d2.actualActions === 0 && d2.failures.length === 0 && links.every(l => isDirLinkTo(l, container)), `code=${r2.code} actual=${d2.actualActions} failures=${JSON.stringify(d2.failures)}`);
+
+  const st = json(run(['status', '--json'], {home: env.home, repo: env.repo}));
+  const sRows = st.entries.filter(e => e.rel === '.claude/skills' || e.rel === '.zcode/skills');
+  check('C195 status 将两条目录链接判为已就绪（action=none、pointsToSource=true）',
+    st.ok === true && sRows.length === 2 && sRows.every(e => e.action === 'none' && e.pointsToSource === true && e.dirLink === true && e.form === 'symlink'), JSON.stringify(sRows));
+}
+
+// 19) 目录链接：已存在但指向错误目标 -> 替换为指向配置的 paths.skills-container
+{
+  const env = makeEnv({entries: {}});
+  const container = path.join(env.root, 'skills-container');
+  const wrong = path.join(env.root, 'other-skills');
+  fs.mkdirSync(wrong, {recursive: true});
+  fs.writeFileSync(path.join(wrong, 'keep.txt'), '旧目标里的实体文件不能丢\n');
+  fs.mkdirSync(path.join(env.home, '.agents', 'config'), {recursive: true});
+  fs.writeFileSync(path.join(env.home, '.agents', 'config', 'local.json'), JSON.stringify({paths: {'skills-container': container}}));
+  const links = [path.join(env.home, '.claude', 'skills'), path.join(env.home, '.zcode', 'skills')];
+  for (const l of links) fs.mkdirSync(path.dirname(l), {recursive: true});
+  for (const l of links) makeLink(wrong, l, {dir: true});
+
+  const pre = json(run(['status', '--json'], {home: env.home, repo: env.repo}));
+  const preRows = pre.entries.filter(e => e.rel === '.claude/skills' || e.rel === '.zcode/skills');
+  check('C196 fixture：两条目录链接均指向错误目标，status 规划为 replace', pre.ok === true && preRows.length === 2 && preRows.every(e => e.action === 'replace' && e.dirLink === true && e.form === 'symlink'), JSON.stringify(preRows));
+
+  const r = run(['apply', '--json'], {home: env.home, repo: env.repo});
+  const d = json(r);
+  const targets = links.map(l => { try { return fs.readlinkSync(l); } catch (e) { return e.code; } });
+  check('C197 指向错误目标的目录链接被替换为 paths.skills-container 且退出码 0',
+    r.code === 0 && d.failures.length === 0 && links.every(l => isDirLinkTo(l, container)),
+    `code=${r.code} failures=${JSON.stringify(d.failures)} targets=${JSON.stringify(targets)} want=${container}`);
+  check('C198 替换只移除旧链接本身：旧目标里的实体文件与容器均原样保留',
+    fs.existsSync(wrong) && fs.readFileSync(path.join(wrong, 'keep.txt'), 'utf8') === '旧目标里的实体文件不能丢\n' && !fs.existsSync(container),
+    `wrongExists=${fs.existsSync(wrong)} containerExists=${fs.existsSync(container)}`);
+  const st = json(run(['status', '--json'], {home: env.home, repo: env.repo}));
+  const sRows = st.entries.filter(e => e.rel === '.claude/skills' || e.rel === '.zcode/skills');
+  check('C199 替换后 status 将两条目录链接判为已就绪',
+    st.ok === true && st.toCreate === 0 && st.toReplace === 0 && sRows.length === 2 && sRows.every(e => e.action === 'none' && e.pointsToSource === true && e.dirLink === true && e.form === 'symlink'), JSON.stringify(sRows));
 }
 
 // ================================================================ 收尾

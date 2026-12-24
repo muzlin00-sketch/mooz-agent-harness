@@ -292,7 +292,7 @@ test(11, '.agents/skills 悬空时进 problems', () => {
   const {home, codex} = makeContainerHome(skills, ['alpha']);
   // 总库里某条技能链接悬空 → 必须报出来（总库是实体目录，悬空的是里面的条目）
   fs.rmSync(path.join(home, '.agents', 'skills', 'alpha'));
-  fs.symlinkSync(path.join(home, 'nowhere'), path.join(home, '.agents', 'skills', 'alpha'), 'dir');
+  symlink(path.join(home, 'nowhere'), path.join(home, '.agents', 'skills', 'alpha'));
   const r = checkJson(['--home-root', home, '--repo-skills', skills]);
   assert(r.data.problems.some(p => /dangling|悬空/.test(p.kind + p.message)), `应报总库技能悬空，实际 ${JSON.stringify(r.data.problems)}`);
 });
