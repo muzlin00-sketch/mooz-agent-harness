@@ -474,7 +474,7 @@ function renderPlan(plan, {command}) {
     const verdict =
       r.action === 'none' ? '已就绪'
       : r.action === 'error' ? `错误：${r.reason}`
-      : r.action === 'create' || r.action === 'replace' ? `将${r.form === 'missing' ? '新建' : '替换'}为符号链接（${r.reason}${r.backup ? (r.backup.needed ? '，先备份' : `，${r.backup.reason}`) : ''}）`
+      : r.action === 'create' || r.action === 'replace' ? `将${r.form === 'missing' ? '新建' : '替换'}为${r.dirLink ? '目录链接' : '符号链接'}（${r.reason}${r.backup ? (r.backup.needed ? '，先备份' : `，${r.backup.reason}`) : ''}）`
       : `跳过：${r.reason}`;
     bits.push(`      ${verdict}`);
     L.push(bits.join('\n'));
