@@ -1,0 +1,25 @@
+{
+  "name": "mooz-evolution-collector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DSH 宿主侧轮次结果采集器：把工具失败、重试、异常结束与少量正常轮次的结果信号写入本机演化目录，不调用 AI，不修改会话或正式库。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

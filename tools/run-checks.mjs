@@ -25,6 +25,10 @@ const checks=[
  [process.execPath,['scripts/test-bootstrap.mjs']],
  [process.execPath,['scripts/test-hub-maintenance.mjs']],
  [process.execPath,['scripts/test-hub-auto-sync.mjs']],
+ // hub 运行态体检、经验信号收件层与采集插件的离线回归。
+ [process.execPath,['scripts/test-hub-doctor.mjs']],
+ [process.execPath,['scripts/test-hub-evolution.mjs']],
+ [process.execPath,['dsh/plugins/evolution-collector/test/collector.test.mjs']],
  // 布局判据与容器迁移的回归：曾漏在本清单外，导致「verify 全绿但实际 9 条失败」。
  [process.execPath,['scripts/test-regressions.mjs']],
   // 校验本机真实状态的检查放在最后，避免它们因为别人还没重跑脚本而挡住离线套件。

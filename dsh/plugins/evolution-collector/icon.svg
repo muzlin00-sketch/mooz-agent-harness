@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Evolution turn collector</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16456b"/>
+      <stop offset="1" stop-color="#0a2036"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
+  <circle cx="32" cy="32" r="19" fill="none" stroke="#7fe3d4" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="96 24" transform="rotate(-60 32 32)"/>
+  <path d="M20 32h6l3-7 5 14 4-9 2 2h4" fill="none" stroke="#ffd27a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

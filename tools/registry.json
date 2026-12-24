@@ -289,6 +289,44 @@
       "notes": "零第三方依赖。sync 限时 fetch、只在干净跟踪分支无本地领先时顺带钩子快进，不自动 push；结果写用户级状态与精简日志。install/uninstall 注册或卸载当前用户静默定时任务，支持 --interval/--dry-run/--json；Linux 和 Windows 实际系统任务未在本机运行。"
     },
     {
+      "id": "hub-doctor",
+      "title": "本机 Hub 装配与同步状态体检",
+      "path": "scripts/hub-doctor.mjs",
+      "runtime": "node",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "skills": [
+        "hub-maintenance"
+      ],
+      "mode": [
+        "read-only",
+        "write-local"
+      ],
+      "notes": "零第三方依赖，不联网、不调用模型、不自动修复。默认 quick checks（仓库/钩子/提示词入口/技能装配/链接守卫/自动同步状态）；只读本地 Git，不 fetch；仅 --verify 才运行完整 skill-governance 校验（明显更慢，记录 lastVerify）。默认原子覆盖本机 ~/.agents/local/hub-doctor.state.json（报告摘要与 lastVerify），--no-state 不写、--strict 把 warn 计为失败、--json 输出合法 JSON。不改仓库、profile、技能/知识正文或真实计划任务。"
+    },
+    {
+      "id": "hub-evolution",
+      "title": "本地经验信号收件箱与复盘证据包",
+      "path": "scripts/hub-evolution.mjs",
+      "runtime": "node",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "skills": [
+        "hub-maintenance"
+      ],
+      "mode": [
+        "read-only",
+        "write-local"
+      ],
+      "notes": "零第三方依赖，不联网、不调用模型，数据均在 Git 外的 ~/.agents/local/evolution/（可丢弃缓存）。inbox 只读收件箱摘要与最近信号；triage 只取最新 N 条（默认 50）合法信号，仅当窗口内出现上次成功批次未记录的新信号时生成 triage/<batchId>/manifest.json 与 pack.md 并更新 state.json（--force 强制重建，空收件箱不创建）。不读会话日志、不改仓库或收件信号；证据包只含白名单元数据与会话/轮次指针，不含聊天原文、工具参数/输出；候选提案由独立复盘会话另写本机目录。"
+    },
+    {
       "id": "image-call",
       "title": "图片生成与下载",
       "path": "skills/image-agent/scripts/image_call.mjs",
@@ -721,6 +759,24 @@
       "id": "test-hub-auto-sync",
       "path": "scripts/test-hub-auto-sync.mjs",
       "notes": "上游安全自动同步离线回归：隔离 bare 远端与 home 实测快进、最新、脏现场、本地领先和分叉、禁止 push；dry-run/status 不写文件或调用真实系统任务工具。",
+      "offline": true
+    },
+    {
+      "id": "test-hub-doctor",
+      "path": "scripts/test-hub-doctor.mjs",
+      "notes": "hub-doctor 离线回归：隔离仓库与 home 校验七项检查的 ok/warn/fail/unknown 判定、退出码、JSON allowlist、状态文件，以及 --no-state/--strict/--verify 与坏输入降级；不读写真实 home 或调用真实计划任务。",
+      "offline": true
+    },
+    {
+      "id": "test-hub-evolution",
+      "path": "scripts/test-hub-evolution.mjs",
+      "notes": "hub-evolution 与 evolution-store 离线回归：信号白名单校验、幂等去重与容量截断、inbox 摘要、triage 新信号窗口与 --force、脱敏证据包，以及写入失败时不更新 state；只使用临时目录。",
+      "offline": true
+    },
+    {
+      "id": "test-evolution-collector",
+      "path": "dsh/plugins/evolution-collector/test/collector.test.mjs",
+      "notes": "演化采集插件离线回归：轮次累计、工具失败与重试计高优先、确定性抽样、turn/end 结果映射、apply 启停与幂等，以及包结构与元数据；仅用临时目录，不加载真实 DSH 宿主。",
       "offline": true
     },
     {

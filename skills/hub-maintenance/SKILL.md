@@ -1,7 +1,7 @@
 ---
 name: hub-maintenance
 description: >
-  在本机挂载、同步或修改 Mooz Agent Harness（`mooz-agent-harness`）自身时使用：新机器/新克隆接入、拉取或变基后自动装配技能与提示词入口、刷新生成物、登记外置第三方技能、恢复 git hooks 与全量对账；不用于具体业务任务，也不替代 skill-authoring / knowledge-library / skill-governance 的内容治理判据。
+  在本机挂载、同步或修改 Mooz Agent Harness（`mooz-agent-harness`）自身时使用：新机器/新克隆接入、拉取或变基后自动装配技能与提示词入口、刷新生成物、登记外置第三方技能、恢复 git hooks 与全量对账；也用于本机运行态体检（hub-doctor）与基于本地经验信号的复盘（hub-evolution）；不用于具体业务任务，也不替代 skill-authoring / knowledge-library / skill-governance 的内容治理判据。
 scope: universal
 ---
 
@@ -14,6 +14,7 @@ Mooz Agent Harness（仓库 `mooz-agent-harness`）的装配是声明式收敛�
 - 机械装配只走 [`scripts/hub-maintenance.mjs`](../../scripts/hub-maintenance.mjs) 的 `mount` / `reconcile` / `register-external`；判定规则仍归 `scripts/bootstrap-skills.mjs`、`scripts/link-agents.mjs`、`knowledge/tools/gen-readme.mjs`、`tools/gen-config-templates.mjs` 和 `tools/skill-governance.mjs`，本技能不另抄一份。
 - 内容怎么分类、怎么写、怎么归档、怎么校验，分别走 [skill-governance](../skill-governance/SKILL.md)、[skill-authoring](../skill-authoring/SKILL.md)、[knowledge-library](../knowledge-library/SKILL.md)；本技能只负责把它们的结果挂进体系并保持一致。
 - 维护脚本和定时同步都不自动 `git add/commit/push`，不自动改写用户技能或知识正文；不创建仓库内日志、缓存或第二份清单，不引入需要常驻的进程。冲突（自定义 `core.hooksPath`、同名实体、链接指向别处）必须停下报告，不覆盖、不删除。
+- **运行态体检与经验信号复盘**：`node scripts/hub-doctor.mjs` 只读检查本机装配、钩子、入口、链接与自动同步状态（默认 quick checks，仅 `--verify` 运行完整校验，耗时；默认只写 `~/.agents/local/hub-doctor.state.json`，`--no-state` 不写）。经验复盘先用 `node scripts/hub-evolution.mjs inbox` / `triage`：`triage` 只在新窗口内出现未复盘信号时生成脱敏证据包（写 `~/.agents/local/evolution/`），不调用模型、不读会话日志、不改仓库。DSH 采集插件 `mooz-evolution-collector` 只按异常/失败/重试与约 5% 抽样记账（Host-only、无 LLM、不 steer/inject、不改正式库）。复盘必须由独立干净上下文会话按[运行体检与经验信号复盘手册](references/hub-evolution.md)执行；Git 仓库是唯一真源，候选只留本地提案，不自动提交/推送。每日/每周调度不由本仓默认安装，需用户或运维按手册第 7 节的可选示例先手动试跑后再启用；仓库不创建计划任务或 schedule。
 
 ## 推荐流程
 
@@ -36,6 +37,7 @@ Mooz Agent Harness（仓库 `mooz-agent-harness`）的装配是声明式收敛�
 ## 验证与故障处理
 
 - 完成判据：`node scripts/hub-maintenance.mjs reconcile` 退出码 0，且输出 `终验通过：6 项全部为绿`；工作区只包含本次预期的源与生成物差异；`git status --short` 无本次产生的未跟踪临时文件或日志。
+- 体检：`node scripts/hub-doctor.mjs [--json] [--strict]`；需要当前 HEAD 的完整校验时加 `--verify`（耗时，结果写入状态文件的 `lastVerify`）。失败按输出的具体检查项修复后重跑，不用放宽检查或删状态文件“修复”；复盘入口与提案约束见[运行体检与经验信号复盘手册](references/hub-evolution.md)。
 - 提交到公开仓前仍按 [skill-sync](../skill-sync/SKILL.md) 做隐私复核与敏感词检查，不把本机配置或 `local.json` 带入仓库；本命令不会代替这一步。
 - 常见故障：
   - `core.hooksPath 已设置...`：本机有自定义钩子，先合并再手动设为 `.githooks`，不要直接覆盖。

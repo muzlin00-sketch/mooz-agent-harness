@@ -1,0 +1,9 @@
+# 演化信号采集器：只监听 session/event，把轮次级结果信号交给共享演化库落盘。
+# 由 mooz-evolution-collector 的 package.json dsh.bundle.patch 引用；安装由插件管理器完成。
+- insert:
+    - id: mooz-evolution-collector
+      name: mooz-evolution-collector
+      config:
+        enabled: true
+        sampleOneIn: 20
+        maxSignals: 200

@@ -14,11 +14,20 @@ dsh/
 ├── plugins.manifest.json           # 单一数据源：npm / Git / 自定义插件登记
 ├── cordis.patch.template.yml       # 脱敏的本机补丁模板（含按机覆盖占位区）
 └── plugins/
-    └── subagent-model-gate/        # 自定义插件干净源码
-        ├── index.js                # 插件入口
-        ├── README.md               # 语义、验证与回滚说明
-        ├── extract-runtime.mjs     # 从本机 app.asar 提取测试运行环境
-        └── test/*.mjs              # 4 个测试文件；test/runtime/ 不入库
+    ├── subagent-model-gate/        # 自定义文件插件干净源码（默认停用）
+    │   ├── index.js                # 插件入口
+    │   ├── README.md               # 语义、验证与回滚说明
+    │   ├── extract-runtime.mjs     # 从本机 app.asar 提取测试运行环境
+    │   └── test/*.mjs              # 4 个测试文件；test/runtime/ 不入库
+    └── evolution-collector/        # 自研 bundle 包（默认启用，只采集）
+        ├── package.json            # 包元数据，dsh.bundle.patch 指向自带补丁
+        ├── cordis.patch.yml        # 插入默认启用的 mooz-evolution-collector 行
+        ├── index.js                # Host-only 插件入口（只监听 session/event）
+        ├── icon.svg                # 插件图标
+        ├── README.md               # 采集范围、配置、验证与回滚
+        ├── docs/DETAIL.md          # 扩展说明
+        ├── locale/*.json           # 插件标题与描述
+        └── test/collector.test.mjs # 离线单测
 ```
 
 ## 文件职责
@@ -26,7 +35,7 @@ dsh/
 - **`plugins.manifest.json`**
   - `npmPlugins`：10 个第三方 npm 包，记录精确包名、参考版本、用途、安装方式，以及是否列入基线 profile bundles。
   - `gitPlugins`：独立仓库维护的插件。`dsh-whale-widget` 只登记仓库地址与 `link:<本地克隆路径>` 挂载方式，不复制其源码、语音包或资源。
-  - `customPlugins`：随本仓同步的自定义插件。`subagent-model-gate` 是宿主侧子代理选模闸门，默认停用，入口为 `dsh/plugins/subagent-model-gate/index.js`。
+   - `customPlugins`：随本仓同步的自定义插件。`subagent-model-gate` 是宿主侧子代理选模闸门，默认停用，入口为 `dsh/plugins/subagent-model-gate/index.js`。`mooz-evolution-collector` 是宿主侧轮次结果采集器，默认启用；它按 **bundle 包**登记，`path` 指向包根目录 `dsh/plugins/evolution-collector`（入口为该目录下的 `index.js`，安装时用目录的绝对路径）。
   - `referenceVersion` 是基线机器的参考版本，不是跨设备强制锁定；新设备可安装同版本或与当前 DSH 兼容的版本。基线里 `dsh-ops` 只在依赖中声明、未列入 profile bundles，按需决定是否启用。
 - **`cordis.patch.template.yml`**
   - 它是一份**合并参考**，不能整文件覆盖本机 `~/.dsh/profiles/desktop/cordis.patch.yml`。
@@ -40,6 +49,11 @@ dsh/
   - 自研插件源码与测试。默认停用（基线采用「继承父模型」模式）。设计语义、验证步骤与回滚方式见目录内的 `README.md`。
   - 只有确实要按「设置 → 插件 → 子智能体 → 模型选择」的勾选清单强制校验每次子代理派发与续聊时，才把模板里的 `disabled` 改为 `false` 并重启 DSH。配套的 `subagent-model-selection-settings` 开关由本机设置页维护。
   - 运行产生的 `gate.log*`、以及测试运行环境 `test/runtime/` 不入库。
+- **`plugins/evolution-collector/`**
+   - 与 `subagent-model-gate` 不同：它是**bundle 包**（`package.json` 的 `dsh.bundle.patch` 引用自带 `cordis.patch.yml`），通过 `plugin_manager` 的 `install_bundle` 以本目录**绝对路径**安装，默认启用（`enabled: true`、`sampleOneIn: 20`、`maxSignals: 200`）；它只采集，不校验或拦截工具调用、不 steer/inject/followup、不调用 LLM、不写正式库。
+   - Host-only 插件只监听 `session/event`，在 `turn/end` 时把异常结束、工具失败或重试的轮次记为高优先级信号，普通成功轮次按 `sampleOneIn` 做确定性抽样（默认约 5%）；`arguments` 只用于内存哈希，不保存聊天原文、提示词、工具参数/输出或错误文本。写入失败静默丢弃，不打断会话。
+   - 数据只在 `~/.agents/local/evolution/`（`inbox/`、`triage/`、`state.json`），在 Git 外、可丢弃；信号是复盘线索，不是正式资产；`state.json` 只记最近一次成功生成打包，不代表复盘完成。模板不重复添加该插件的 insert 行：包自带 patch 已声明，重复配置反而可能与 bundle 冲突。
+   - 停用与回滚（DSH 0.3.0-rc.4 实测其 `set_plugin` 只接收 `target`（entryId）/`enabled`，不能改 `config`）：先用 `list_plugins` 找实际 entry（本机实测为 `include:mooz-evolution-collector`，不同版本/安装以返回为准），再 `set_plugin(target=<entryId>, enabled=false)` 停用整个插件并查看返回的 `application`/`nextStep`；彻底卸载用 `list_bundles` 查看后再用 `remove_bundle`（或当前工具支持的对应动作），不要手工删除包自带 patch 行。只想关闭采集但保留插件时，在 profile 配置/补丁把该行 `config.enabled` 设为 `false` 后重载（不是 `set_plugin`），或直接停用插件。停用/卸载只停止后续写入，不自动删除历史信号。采集范围与更多边界见插件 `README.md`。
 
 ## 新设备接入
 
@@ -51,8 +65,9 @@ dsh/
    装完回读 `package.json`，确认依赖与 profile bundles 都符合预期。桌面版正在运行时优先走插件管理器，避免与运行中的宿主争用 profile。
 3. **挂载 Git 插件**：按 `gitPlugins` 的 `repo` 地址把独立仓库克隆到本机任意独立目录 `<LOCAL_CLONE_DIR>`，再以 `link:<LOCAL_CLONE_DIR>` 作为安装 spec 挂载（`plugin_manager` 的 `install_bundle`，或在依赖中写 `"dsh-whale-widget": "link:<LOCAL_CLONE_DIR>"` 后把 `dsh-whale-widget` 列入 profile bundles）。不要把它拷进本仓。
 4. **合并补丁模板**：以本机现有 patch 为底，只把模板里需要的条目合并进去；把用到的占位符替换为目标机器的真实值。模型 provider、权限预设、子智能体选模、远程访问与受信任 Host 等占位区按需取消注释，凭据只放本机凭据库或本机环境。合并后先做 `--dump-config` 校验，再按当前平台方式重启（校验与安全重启流程见 `../skills/dsh-platform/SKILL.md`；桌面 profile 被运行中的应用独占时，不要直接再启动一个桌面实例）。
-5. **可选：启用自定义闸门**：默认保持模板里 `subagent-model-gate` 的 `disabled: true`。确认需要后，把 `<DSH_HUB_DIR>` 换成实际路径、把 `disabled` 改为 `false`，重启 DSH；若同时启用「子智能体 → 模型选择」开关，闸门才会参与校验。
-6. **验证**：确认 DSH 正常启动、已装插件按预期出现，搜索与抓取可用。启用闸门的机器按 `plugins/subagent-model-gate/README.md` 的加载与验证步骤核对运行日志和实际路由。
+5. **安装演化采集器（可选安装；安装后默认启用采集）**：确认本仓 `dsh/plugins/evolution-collector` 目录存在后，在 DSH 中用 `plugin_manager` 的 `install_bundle`，`target` 填该目录在本机的**绝对路径**（不是 npm 包名，也不要只指向 `index.js`）。包内 `cordis.patch.yml` 会插入默认启用的插件行，无需在模板或本机 patch 中再加重复的 insert。本机 Windows DSH 0.3.0-rc.4 实测本地 bundle 安装 `application=applied`，真实子会话工具失败会自动写入一条 `high` 信号（仅计数元数据）；其他 DSH 版本/平台未验证。停用整个插件：先用 `list_plugins` 找实际 entry（本机实测 `include:mooz-evolution-collector`，以实际为准）→ `set_plugin(target=<entryId>, enabled=false)` 并查看返回的 `application`/`nextStep`；`set_plugin` 不能改 `config`。只想关闭采集但保留插件时，在 profile 配置/补丁把其 `config.enabled` 设为 `false` 后重载（不是 `set_plugin`）；彻底卸载用 `list_bundles`/`remove_bundle`（或当前工具支持的对应动作），不要手工删除包自带 patch 行；停用/卸载不会自动删除历史信号。
+6. **可选：启用自定义闸门**：默认保持模板里 `subagent-model-gate` 的 `disabled: true`。确认需要后，把 `<DSH_HUB_DIR>` 换成实际路径、把 `disabled` 改为 `false`，重启 DSH；若同时启用「子智能体 → 模型选择」开关，闸门才会参与校验。
+7. **验证**：确认 DSH 正常启动、已装插件按预期出现，搜索与抓取可用。启用闸门的机器按 `plugins/subagent-model-gate/README.md` 的加载与验证步骤核对运行日志和实际路由。采集器已在本机 Windows DSH 0.3.0-rc.4 实测本地 bundle 安装 `application=applied`，真实子会话工具失败会自动写入一条 `high` 信号（仅计数元数据）；在仓库根可用 `node scripts/hub-evolution.mjs inbox` 查看收件箱，应出现 `source: "dsh"` 的信号且不含工具参数/输出原文；`triage` 只在窗口内有新信号时生成证据包。其他 DSH 版本/平台、插件页显示与真实计划任务投递仍未验证，离线单测也不等于全部验收。仓库侧可先运行 `node scripts/hub-doctor.mjs` 检查整体装配状态。
 
 ## 自定义插件测试
 
@@ -71,6 +86,15 @@ node --test
 
 测试运行环境与日志可能由 `extract-runtime.mjs` 和运行时重新生成本地文件，二者都不要提交。
 
+演化采集器不依赖宿主运行环境，使用系统临时目录做离线单测（已纳入 `tools/run-checks.mjs`）：
+
+```powershell
+# 在仓库根目录
+node --test dsh/plugins/evolution-collector/test/collector.test.mjs
+```
+
+采集器已在本机 Windows DSH 0.3.0-rc.4 实测：本地 bundle 安装 `application=applied`，真实子会话工具失败自动写入一条 `high` 信号（仅计数元数据）。其他 DSH 版本/平台、插件页显示与真实计划任务投递仍未验证；离线单测通过只验证逻辑与包结构，不代表全部运行验收。
+
 ## 什么不入库
 
 - 任何密钥、令牌、cookie、口令或凭据文件，以及真实邮箱等个人身份信息。
@@ -78,5 +102,6 @@ node --test
 - 会话、运行日志、截图、构建产物与测试运行环境（如 `node_modules`、`test/runtime/`、`gate.log*`）。
 - 第三方包的依赖树与源码副本、独立仓库的整仓拷贝、语音包等大体积资源。
 - 未经授权同步的本机维护副本。
+- `~/.agents/local/` 下的体检状态（`hub-doctor.state.json`）与本机演化数据（`evolution/` 的收件箱、triage 证据包、提案）。
 
 提交前应对 `dsh/` 全目录做敏感词与路径扫描，确认无真实凭据、个人路径、内网地址或私有域名；同时确认没有上述运行产物混入暂存区。

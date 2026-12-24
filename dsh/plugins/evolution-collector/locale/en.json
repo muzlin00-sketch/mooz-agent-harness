@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Evolution turn collector",
+    "description": "Writes turn-level outcome signals from DSH sessions to the local evolution directory (default ~/.agents/local/evolution): abnormal turns and turns with tool failures or retries as high-priority signals, plus a deterministic sample of about 5% of normal successful turns. It only collects counters, does not call AI services, and does not modify sessions or the official library. Disable it with enabled: false."
+  }
+}

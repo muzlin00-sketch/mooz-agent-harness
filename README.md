@@ -86,9 +86,20 @@ node scripts/hub-maintenance.mjs reconcile
 node tools/skill-governance.mjs verify
 ```
 
-`mount` 用于新机器/新克隆（接管 hooks、对账并校验）；`reconcile` 用于内容改动后刷新生成目录并校验。`verify` 是完整的本地校验入口，包含 6 组：分类一致性与元数据、知识库索引与外链、私人内容守卫、技能容器链接、本机配置合法性、离线回归套件（`run-checks` 共 24 项检查）。只跑其中几条命令不等于完整校验。通过时终端会打印 `终验通过：6 项全部为绿`，退出码为 0。
+`mount` 用于新机器/新克隆（接管 hooks、对账并校验）；`reconcile` 用于内容改动后刷新生成目录并校验。`verify` 是完整的本地校验入口，包含 6 组：分类一致性与元数据、知识库索引与外链、私人内容守卫、技能容器链接、本机配置合法性、离线回归套件（`run-checks` 共 27 项检查）。只跑其中几条命令不等于完整校验。通过时终端会打印 `终验通过：6 项全部为绿`，退出码为 0。
 
 想在不碰真实用户目录的情况下试跑，按[快速开始里的隔离试跑](docs/quickstart.md#隔离试跑可选)操作。失败时先看输出指出的具体检查组，再对照[失败排查](docs/quickstart.md#失败排查)。
+
+## 运行体检与经验复盘（可选）
+
+```sh
+node scripts/hub-doctor.mjs            # 只读体检；默认 quick checks
+node scripts/hub-doctor.mjs --verify   # 额外运行完整校验（耗时）
+node scripts/hub-evolution.mjs inbox   # 查看本机经验信号收件箱
+node scripts/hub-evolution.mjs triage  # 有新信号时生成脱敏证据包（不调用模型）
+```
+
+`hub-doctor` 检查仓库本地状态、钩子、提示词入口、技能装配、链接守卫与自动同步状态，不联网、不改仓库、profile 或计划任务；唯一写入是本机 `~/.agents/local/hub-doctor.state.json`（`--no-state` 可关闭）。本地经验信号来自 DSH 采集插件 `mooz-evolution-collector`：它只按异常、工具失败/重试和正常成功约 5% 抽样记录脱敏元数据到 `~/.agents/local/evolution/`，不调用 LLM、不 steer/inject、不改正式库。两者数据都在 Git 外、可丢弃，仓库是唯一真源。独立 AI 复盘须由独立干净上下文会话按[运行体检与经验信号复盘手册](skills/hub-maintenance/references/hub-evolution.md)执行；每日/每周调度不随仓默认安装，可选运维配置示例见手册第 7 节。采集链路已在本机 Windows DSH 0.3.0-rc.4 实测（本地 bundle 安装与真实子会话工具失败写入一条 high 计数元数据信号）；其他 DSH 版本/平台、周度调度未安装/未实测，回放实验未执行。
 
 ## 本机配置与安全
 

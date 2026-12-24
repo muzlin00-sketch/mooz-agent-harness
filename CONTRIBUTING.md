@@ -26,7 +26,7 @@
    node tools/skill-governance.mjs verify
    ```
 
-   `reconcile` 会刷新技能链接、目录 README、配置模板，并在最后运行 `verify`；`verify` 是完整校验入口，包含分类一致性与元数据、知识库索引与外链、私人内容守卫、技能容器链接、本机配置合法性、离线回归套件 6 组（`run-checks` 共 24 项检查）。通过时应看到 `终验通过：6 项全部为绿`。
+   `reconcile` 会刷新技能链接、目录 README、配置模板，并在最后运行 `verify`；`verify` 是完整校验入口，包含分类一致性与元数据、知识库索引与外链、私人内容守卫、技能容器链接、本机配置合法性、离线回归套件 6 组（`run-checks` 共 27 项检查）。通过时应看到 `终验通过：6 项全部为绿`。
 
    需要定位具体失败项时可以单独运行子集，例如 `node tools/run-checks.mjs`（离线回归聚合入口）或 `node knowledge/tools/check.mjs`（知识索引自检）。只跑这些子集不等于完成了完整校验。
 4. **提交 PR**，按模板写清改了什么、怎么验证、是否涉及生成物、是否做过隐私与许可检查。CI 会在 Windows + Node 22 上运行，见[CI 与合并](#ci-与合并)。
