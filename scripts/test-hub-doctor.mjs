@@ -21,7 +21,15 @@ const REAL_REPO = path.resolve(HERE, '..');
 const DOCTOR = path.join(REAL_REPO, 'scripts', 'hub-doctor.mjs');
 const {runDoctor, renderHuman, parseArgs, main, sanitizeReason} = await import(pathToFileURL(DOCTOR).href);
 
-const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-doctor-test-')));
+// 优选用 native realpath 展开 Windows 8.3 短名（Node 22 CI 的 runneradmin 临时目录），与后续 realOrNull 同口径。
+function preferredRealpath(p) {
+  try {
+    return fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p);
+  } catch {
+    return fs.realpathSync(p);
+  }
+}
+const tmpRoot = preferredRealpath(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-doctor-test-')));
 const REQUIRED_HOOKS = ['pre-push', 'post-merge', 'post-checkout', 'post-rewrite'];
 const STUB_SCRIPTS = [
   'scripts/link-agents.mjs',
@@ -1068,9 +1076,10 @@ try {
       const topReal = realOrNull((top.stdout || '').trim());
       const gitDirReal = realOrNull((absGitDir.stdout || '').trim());
       const repoReal = realOrNull(repo);
+      const tmpRootReal = realOrNull(tmpRoot) || tmpRoot;
       const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
       gitOk = top.status === 0 && absGitDir.status === 0 && !!topReal && !!gitDirReal && !!repoReal &&
-        samePath(topReal, repoReal) && isWithinPath(tmpRoot, topReal) && isWithinPath(tmpRoot, gitDirReal) &&
+        samePath(topReal, repoReal) && isWithinPath(tmpRootReal, topReal) && isWithinPath(tmpRootReal, gitDirReal) &&
         isWithinPath(repoReal, gitDirReal);
       if (!gitOk) gitPrecheck = `top=${top.stdout || top.stderr} gitDir=${absGitDir.stdout || absGitDir.stderr}`;
     }
