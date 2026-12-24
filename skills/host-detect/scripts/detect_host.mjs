@@ -33,7 +33,26 @@ const project=resolveProjectRoot();
 // 身份不靠人填：读本机 node.json 的登记 ID + 网络指纹，去仓库设备名册 devices.json 反查。
 // 配置与观测不一致时报 conflict（绝不静默接受错误的 host.role）。
 const skillsRootDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const INVENTORY=path.join(skillsRootDir,'..','knowledge','infrastructure','devices.json');
+// 与 hostctl 一致：公开 hub 与公司/私有知识仓分离时，优先读本机配置/环境变量指定的共享名册。
+// 本机配置统一走 tools/lib/config.mjs（AGENT_LOCAL_CONFIG / AGENT_TOOL_PATHS / 旧 tool-paths.json 回退同口径）。
+function configuredInventory(){
+  const env=process.env.AGENT_DEVICES_REGISTRY;
+  if(env&&String(env).trim()) return path.resolve(String(env).trim());
+  const configured=configValue('paths.devices-registry');
+  if(configured) return path.resolve(configured.trim());
+  return null;
+}
+function findInventory(){
+  const configured=configuredInventory();
+  const candidates=[
+    ...(configured?[configured]:[]),
+    path.resolve(skillsRootDir,'..','knowledge','infrastructure','devices.json'),
+    path.resolve(skillsRootDir,'knowledge','infrastructure','devices.json'),
+    path.join(home,'.agents','knowledge','infrastructure','devices.json'),
+  ];
+  return candidates.find(p=>fs.existsSync(p))||candidates[0];
+}
+const INVENTORY=findInventory();
 const NODE_FILE=path.join(home,'.agents','config','node.json');
 // 本机私有名册：只在这台机器上存在的设备（例如操作者自己的个人机）写这里，不进仓库。
 // 与仓库 devices.json 合并后参与反查；结构相同，用同一份 schema。

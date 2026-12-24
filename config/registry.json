@@ -327,6 +327,28 @@
       "description": "技能资产仓库位置（仓库的克隆目录）"
     },
     {
+      "key": "paths.devices-registry",
+      "domain": "paths",
+      "env": "AGENT_DEVICES_REGISTRY",
+      "envAliases": [],
+      "configAliases": [],
+      "type": "path",
+      "enum": null,
+      "default": null,
+      "sensitive": false,
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "scope": "universal",
+      "owners": [
+        "skills/host-detect/scripts/hostctl.mjs",
+        "skills/host-detect/scripts/detect_host.mjs"
+      ],
+      "description": "共享设备名册 devices.json 的路径覆盖；公开 hub 与公司/私有知识仓分离时指向私有仓名册"
+    },
+    {
       "key": "paths.skills-container",
       "domain": "paths",
       "env": "AGENT_SKILLS_CONTAINER",

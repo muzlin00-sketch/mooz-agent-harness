@@ -71,6 +71,10 @@ function makeRepo(root,devices){
     const src=path.join(HUB_ROOT,'tools','lib',f);
     if(fs.existsSync(src)) fs.copyFileSync(src,path.join(lib,f));
   }
+  // 统一配置内核按自身位置读 <repo>/config/registry.json：夹具须带上仓库注册表，且不读真实本机配置。
+  const cfg=path.join(root,'config');
+  fs.mkdirSync(cfg,{recursive:true});
+  fs.copyFileSync(path.join(HUB_ROOT,'config','registry.json'),path.join(cfg,'registry.json'));
   return path.join(scripts,'hostctl.mjs');
 }
 
@@ -78,12 +82,15 @@ const fakeHome=path.join(box,'home');
 fs.mkdirSync(path.join(fakeHome,'.agents','config'),{recursive:true});
 const REPO=path.join(box,'repo');
 const HOSTCTL=makeRepo(REPO,FIXTURE_DEVICES);
+const DETECT_BIN=path.join(path.dirname(HOSTCTL),'detect_host.mjs');
+const CLEAN_ENV={...process.env};
+for(const k of ['AGENT_DEVICES_REGISTRY','AGENT_DEVICES_LOCAL','AGENT_LOCAL_CONFIG','AGENT_TOOL_PATHS','AGENT_ASSET_HOME','AGENT_HOME','AGENT_CONFIG_QUIET','AGENT_HOST_ROLE','AGENT_MACHINE_ROLE','AGENT_PROJECT_ROOT','AGENT_PYTHON','AGENT_PWSH','CODEX_HOME']) delete CLEAN_ENV[k];
 const BASE_ENV={HOME:fakeHome,USERPROFILE:fakeHome,AGENT_DEVICES_LOCAL:FIXTURE_LOCAL_INVENTORY};
 
 function run(args,env={},binary=HOSTCTL){
   try{
     const out=execFileSync(process.execPath,[binary,...args,'--json'],
-      {encoding:'utf8',stdio:['ignore','pipe','pipe'],env:{...process.env,...BASE_ENV,...env}});
+      {encoding:'utf8',stdio:['ignore','pipe','pipe'],env:{...CLEAN_ENV,...BASE_ENV,...env}});
     return {code:0,stdout:out,stderr:''};
   }catch(e){
     return {code:e.status??1,stdout:e.stdout||'',stderr:e.stderr||''};
@@ -169,6 +176,107 @@ try{
   const absent=json(run(['resolve','夹具私有'],{AGENT_DEVICES_LOCAL:path.join(box,'not-here.json')}));
   check('私有名册不存在时不误解析',absent&&absent.status==='unknown',absent?.status);
   check('私有条目没有进夹具仓库名册',!JSON.stringify(inv).includes('fixture-local'));
+
+  // 10. 共享名册覆盖：公开 hub 与公司/私有知识仓分离时，配置或环境变量可指向独立 devices.json
+  const configuredRegistry=path.join(box,'company-devices.json');
+  fs.writeFileSync(configuredRegistry,JSON.stringify({
+    version:'fixture-company',
+    known_not:[],
+    devices:[{
+      id:'compute-1',display_name:'公司推理节点',aliases:['公司推理节点'],
+      os:'Windows',endpoint:{ip:'198.51.100.30'},
+      match:{ips:['198.51.100.30']},description:'外部共享名册夹具',
+    }],
+  },null,2));
+  const cfgFile=path.join(fakeHome,'.agents','config','local.json');
+  fs.writeFileSync(cfgFile,JSON.stringify({paths:{'devices-registry':configuredRegistry}},null,2));
+  const viaConfig=json(run(['resolve','公司推理节点']));
+  check('本机配置 paths.devices-registry 可指向独立的共享名册',
+    viaConfig&&viaConfig.status==='resolved'&&viaConfig.device_id==='compute-1'&&viaConfig.endpoint?.ip==='198.51.100.30',
+    viaConfig?`得到 ${viaConfig.status}/${viaConfig.device_id||'-'}`:'解析失败');
+
+  const envRegistry=path.join(box,'env-devices.json');
+  fs.writeFileSync(envRegistry,JSON.stringify({
+    version:'fixture-env',
+    known_not:[],
+    devices:[{
+      id:'env-node',display_name:'环境覆盖设备',aliases:['环境覆盖设备'],
+      os:'Linux',endpoint:{ip:'198.51.100.31'},
+      match:{ips:['198.51.100.31']},description:'环境变量覆盖夹具',
+    }],
+  },null,2));
+  const viaEnv=json(run(['resolve','环境覆盖设备'],{AGENT_DEVICES_REGISTRY:envRegistry}));
+  check('AGENT_DEVICES_REGISTRY 优先于本机配置',
+    viaEnv&&viaEnv.status==='resolved'&&viaEnv.device_id==='env-node',
+    viaEnv?`得到 ${viaEnv.status}/${viaEnv.device_id||'-'}`:'解析失败');
+
+  // 11. 统一配置内核：AGENT_LOCAL_CONFIG 指向外部配置，hostctl 与 detect_host 同口径读名册
+  const NO_LOCAL=path.join(box,'no-local.json');
+  const nodeFile=path.join(fakeHome,'.agents','config','node.json');
+  const externalRegistry=path.join(box,'external-devices.json');
+  fs.writeFileSync(externalRegistry,JSON.stringify({
+    version:'fixture-external',
+    known_not:[],
+    devices:[{
+      id:'external-node',display_name:'外部配置设备',aliases:['外部配置设备'],
+      os:'Linux',endpoint:{ip:'198.51.100.32'},
+      match:{ips:['198.51.100.32']},description:'AGENT_LOCAL_CONFIG 外部名册夹具',
+    }],
+  },null,2));
+  const externalCfg=path.join(box,'external-local.json');
+  fs.writeFileSync(externalCfg,JSON.stringify({paths:{'devices-registry':externalRegistry}},null,2));
+  fs.writeFileSync(nodeFile,JSON.stringify({node_id:'external-node'},null,2));
+  // 此时 fakeHome/.agents/config/local.json 仍指向 configuredRegistry，验证 AGENT_LOCAL_CONFIG 优先
+  const viaExternal=json(run(['resolve','外部配置设备'],{AGENT_LOCAL_CONFIG:externalCfg}));
+  check('AGENT_LOCAL_CONFIG 外部配置名册对 hostctl resolve 生效',
+    viaExternal&&viaExternal.status==='resolved'&&viaExternal.device_id==='external-node'&&viaExternal.endpoint?.ip==='198.51.100.32',
+    viaExternal?`得到 ${viaExternal.status}/${viaExternal.device_id||'-'}`:'解析失败');
+  const detectedExternal=json(run([],{AGENT_LOCAL_CONFIG:externalCfg,AGENT_DEVICES_LOCAL:NO_LOCAL},DETECT_BIN));
+  check('detect_host 身份与 inventory_version 同取 AGENT_LOCAL_CONFIG 名册',
+    detectedExternal&&detectedExternal.device?.device_id==='external-node'&&detectedExternal.device?.inventory_version==='fixture-external',
+    detectedExternal?`device=${detectedExternal.device?.device_id||'-'} inventory=${detectedExternal.device?.inventory_version||'-'}`:'执行失败');
+  const envOverExternal=json(run(['resolve','环境覆盖设备'],{AGENT_LOCAL_CONFIG:externalCfg,AGENT_DEVICES_REGISTRY:envRegistry}));
+  check('AGENT_DEVICES_REGISTRY 仍优先于 AGENT_LOCAL_CONFIG 名册',
+    envOverExternal&&envOverExternal.status==='resolved'&&envOverExternal.device_id==='env-node',
+    envOverExternal?`得到 ${envOverExternal.status}/${envOverExternal.device_id||'-'}`:'解析失败');
+  fs.rmSync(nodeFile,{force:true});
+
+  // 12. 旧 tool-paths.json 只读回退：无 local.json 且无显式配置 env 时，两脚本都读旧配置名册
+  const legacyRegistry=path.join(box,'legacy-devices.json');
+  fs.writeFileSync(legacyRegistry,JSON.stringify({
+    version:'fixture-legacy',
+    known_not:[],
+    devices:[{
+      id:'legacy-node',display_name:'旧版回退设备',aliases:['旧版回退设备'],
+      os:'Linux',endpoint:{ip:'198.51.100.33'},
+      match:{ips:['198.51.100.33']},description:'tool-paths.json 只读回退夹具',
+    }],
+  },null,2));
+  const legacyCfg=path.join(fakeHome,'.agents','config','tool-paths.json');
+  fs.rmSync(cfgFile,{force:true});
+  fs.writeFileSync(legacyCfg,JSON.stringify({paths:{'devices-registry':legacyRegistry}},null,2));
+  fs.writeFileSync(nodeFile,JSON.stringify({node_id:'legacy-node'},null,2));
+  const viaLegacy=json(run(['resolve','旧版回退设备']));
+  check('旧 tool-paths.json 回退对 hostctl resolve 生效',
+    viaLegacy&&viaLegacy.status==='resolved'&&viaLegacy.device_id==='legacy-node'&&viaLegacy.endpoint?.ip==='198.51.100.33',
+    viaLegacy?`得到 ${viaLegacy.status}/${viaLegacy.device_id||'-'}`:'解析失败');
+  const detectedLegacy=json(run([],{AGENT_DEVICES_LOCAL:NO_LOCAL},DETECT_BIN));
+  check('detect_host 同走旧 tool-paths.json 回退（身份与 inventory_version）',
+    detectedLegacy&&detectedLegacy.device?.device_id==='legacy-node'&&detectedLegacy.device?.inventory_version==='fixture-legacy',
+    detectedLegacy?`device=${detectedLegacy.device?.device_id||'-'} inventory=${detectedLegacy.device?.inventory_version||'-'}`:'执行失败');
+  fs.rmSync(legacyCfg,{force:true});
+  fs.rmSync(nodeFile,{force:true});
+
+  // 13. 配置键指向不存在的名册：不报错，回退到夹具仓库内名册
+  fs.writeFileSync(cfgFile,JSON.stringify({paths:{'devices-registry':path.join(box,'missing-devices.json')}},null,2));
+  const missingFallback=json(run(['resolve','开发主机']));
+  check('配置名册不存在时 hostctl 回退到夹具仓库名册',
+    missingFallback&&missingFallback.status==='resolved'&&missingFallback.device_id==='dev-host',
+    missingFallback?`得到 ${missingFallback.status}/${missingFallback.device_id||'-'}`:'解析失败');
+  const detectedFallback=json(run([],{AGENT_DEVICES_LOCAL:NO_LOCAL},DETECT_BIN));
+  check('配置名册不存在时 detect_host 回退到夹具仓库名册版本',
+    detectedFallback&&detectedFallback.device?.inventory_version==='fixture-1',
+    detectedFallback?`inventory=${detectedFallback.device?.inventory_version||'-'}`:'执行失败');
 }finally{
   fs.rmSync(box,{recursive:true,force:true});
 }

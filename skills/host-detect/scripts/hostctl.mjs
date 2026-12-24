@@ -15,9 +15,31 @@ import {createRequire} from 'node:module';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 // 名册在仓库根 knowledge/ 下。脚本位置 skills/host-detect/scripts → 上溯三级 = 仓库根。
-// 找不到时回退到 ~/.agents/knowledge（符号链接形态的部署）。
-function findInventory(){
+// 公开 hub 与公司/私有知识仓分离时，共享名册可用本机配置 paths.devices-registry
+// 或环境变量 AGENT_DEVICES_REGISTRY 指向独立仓库里的 devices.json；优先级：环境变量 > 本机配置 > 仓库内候选。
+// 本机配置统一走 tools/lib/config.mjs（AGENT_LOCAL_CONFIG / AGENT_TOOL_PATHS / 旧 tool-paths.json 回退同口径）。
+function configKernelFile(){
   const candidates=[
+    path.resolve(here,'..','..','..','tools','lib','config.mjs'),
+    path.join(os.homedir(),'.agents','tools','lib','config.mjs'),
+  ];
+  return candidates.find(p=>fs.existsSync(p))||null;
+}
+function configuredInventory(){
+  const env=process.env.AGENT_DEVICES_REGISTRY;
+  if(env&&String(env).trim()) return path.resolve(String(env).trim());
+  const kernel=configKernelFile();
+  if(!kernel) return null;
+  try{
+    const value=createRequire(import.meta.url)(kernel).getConfig('paths.devices-registry',{home:os.homedir()});
+    if(typeof value==='string'&&value.trim()) return path.resolve(value.trim());
+  }catch{}
+  return null;
+}
+function findInventory(){
+  const configured=configuredInventory();
+  const candidates=[
+    ...(configured?[configured]:[]),
     path.resolve(here,'..','..','..','knowledge','infrastructure','devices.json'),
     path.resolve(here,'..','..','knowledge','infrastructure','devices.json'),
     path.join(os.homedir(),'.agents','knowledge','infrastructure','devices.json'),

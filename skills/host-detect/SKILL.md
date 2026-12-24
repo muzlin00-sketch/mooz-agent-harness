@@ -8,6 +8,8 @@ scope: universal
 
 身份由**本机网络指纹反查设备名册**得出，不靠人填的字段。设备事实（地址、账号、用途）**不在本技能里**；本机私有名册存于 git 外的 `~/.agents/config/devices.local.json`（可由 `AGENT_DEVICES_LOCAL` 覆盖），仓库不包含真实设备信息。
 
+共享名册默认读技能所在仓库的 `knowledge/infrastructure/devices.json`。当公开 hub 与公司/私有知识仓分成两个目录时，在本机 `~/.agents/config/local.json` 的 `paths.devices-registry` 写入私有仓 `devices.json` 的绝对路径（或设置环境变量 `AGENT_DEVICES_REGISTRY`）即可让 `self` / `resolve` / `list` / `doctor` 看到公司设备；优先级为环境变量 > 本机配置 > 仓库内候选，`devices.local.json` 仍作为本机私有条目叠加合并。
+
 ## 三个问题，先分清问的是哪个
 
 ```bash
