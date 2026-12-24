@@ -417,6 +417,17 @@ try {
     fs.writeFileSync(fake, [
       `import {spawnSync as real} from 'node:child_process';`,
       `import fs from 'node:fs';`,
+      `function parseTaskRun(taskRun) {`,
+      `  const s = String(taskRun ?? '').trim();`,
+      `  if (!s) return [];`,
+      `  if (s[0] === '"') {`,
+      `    const end = s.indexOf('"', 1);`,
+      `    if (end < 0) return [];`,
+      `    return [{Execute: s.slice(0, end + 1), Arguments: s.slice(end + 1).trim()}];`,
+      `  }`,
+      `  const m = s.match(/^([^\\s]+)(?:\\s+([\\s\\S]*))?$/);`,
+      `  return m ? [{Execute: m[1], Arguments: (m[2] || '').trim()}] : [];`,
+      `}`,
       `export function spawnSync(cmd, args = [], opts = {}) {`,
       `  if (cmd === 'crontab') {`,
       `    const file = process.env.FAKE_CRONTAB_FILE;`,
@@ -428,6 +439,26 @@ try {
       `    return {status: 1, stderr: 'unexpected crontab args'};`,
       `  }`,
       `  if (cmd === 'launchctl') return {status: 0, stdout: '', stderr: ''};`,
+      `  if (/^powershell(?:\\.exe)?$/i.test(cmd)) {`,
+      `    const file = process.env.FAKE_SCHTASKS_FILE;`,
+      `    if (!file) return {status: 1, stdout: '', stderr: 'fake schtasks store not configured'};`,
+      `    let state = {queries: 0, creates: [], deletes: [], taskRun: null};`,
+      `    try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}`,
+      `    state.psQueries = (state.psQueries || 0) + 1;`,
+      `    state.queries = (state.queries || 0) + 1;`,
+      `    const commandAt = args.findIndex((a) => /^-command$/i.test(a));`,
+      `    const shellScript = commandAt >= 0 ? String(args[commandAt + 1] ?? '') : '';`,
+      `    state.psScripts = Array.isArray(state.psScripts) ? state.psScripts : [];`,
+      `    state.psScripts.push(shellScript);`,
+      `    const rootScoped = shellScript.includes('-TaskPath');`,
+      `    fs.writeFileSync(file, JSON.stringify(state));`,
+      `    if (process.env.FAKE_POWERSHELL_FAIL === '1') return {status: 1, stdout: '', stderr: 'Get-ScheduledTask failed'};`,
+      `    if (process.env.FAKE_POWERSHELL_BAD_JSON === '1') return {status: 0, stdout: 'not-json', stderr: ''};`,
+      `    const fallback = Array.isArray(state.subfolderActions) ? state.subfolderActions : [];`,
+      `    const actions = rootScoped ? (Array.isArray(state.actions) ? state.actions : parseTaskRun(state.taskRun)) : fallback;`,
+      `    if (!actions.length) return {status: 1, stdout: '', stderr: 'ERROR: The scheduled task was not found.'};`,
+      `    return {status: 0, stdout: JSON.stringify(actions) + '\\r\\n', stderr: ''};`,
+      `  }`,
       `  if (/^schtasks(?:\\.exe)?$/i.test(cmd)) {`,
       `    const file = process.env.FAKE_SCHTASKS_FILE;`,
       `    if (!file) return {status: 1, stdout: '', stderr: 'fake schtasks store not configured'};`,
@@ -436,18 +467,19 @@ try {
       `    const save = () => fs.writeFileSync(file, JSON.stringify(state));`,
       `    const mode = String(args[0] || '').toLowerCase();`,
       `    if (mode === '/query') {`,
-      `      state.queries++; save();`,
+      `      state.queries = (state.queries || 0) + 1; state.listQueries = (state.listQueries || 0) + 1; save();`,
       `      if (!state.taskRun) return {status: 1, stdout: '', stderr: 'ERROR: The system cannot find the file specified.'};`,
-      `      return {status: 0, stdout: 'Task To Run: ' + state.taskRun + '\\r\\n', stderr: ''};`,
+      `      const label = process.env.FAKE_SCHTASKS_QUERY_LABEL ?? 'Task To Run: ';`,
+      `      return {status: 0, stdout: label + state.taskRun + '\\r\\n', stderr: ''};`,
       `    }`,
       `    if (mode === '/create') {`,
       `      state.creates.push(args.slice());`,
       `      const i = args.findIndex((a) => a === '/TR');`,
-      `      state.taskRun = i >= 0 ? args[i + 1] : null; save();`,
+      `      state.taskRun = i >= 0 ? args[i + 1] : null; state.actions = parseTaskRun(state.taskRun); save();`,
       `      return {status: 0, stdout: 'SUCCESS: The scheduled task has been created.', stderr: ''};`,
       `    }`,
       `    if (mode === '/delete') {`,
-      `      state.deletes.push(args.slice()); state.taskRun = null; save();`,
+      `      state.deletes.push(args.slice()); state.taskRun = null; state.actions = null; save();`,
       `      return {status: 0, stdout: 'SUCCESS: The scheduled task has been deleted.', stderr: ''};`,
       `    }`,
       `    return {status: 1, stdout: '', stderr: 'unexpected fake schtasks args ' + args.join(' ')};`,
@@ -564,6 +596,124 @@ try {
     assert.equal(fs.existsSync(path.join(nestedBase, 'hub-auto-sync.state.json')), false);
     assert.equal(fs.existsSync(path.join(nestedBase, 'hub-auto-sync.log')), false);
     assert.equal(fs.existsSync(path.join(nestedBase, 'hub-auto-sync-cron.marker')), false);
+  });
+  check('14 Windows 结构化动作保留 Unicode/空格 Execute 与 Arguments；本地化 LIST 标签不再参与 status', () => {
+    const tool = patchedModule('win-localized-tool', 'win32');
+    const h = path.join(tmp, 'win-localized-home');
+    const fakeStore = path.join(tmp, 'fake-schtasks-localized.json');
+    const run = (extra, ...a) => spawnSync(process.execPath, [tool, ...a],
+      {cwd: tmp, env: env(h, {FAKE_SCHTASKS_FILE: fakeStore, ...extra}), encoding: 'utf8', windowsHide: true});
+    const r = run({}, '--repo', main, '--home', h, 'install', '--interval', '23');
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    const execute = '"C:\\测试 目录\\conhost.exe"';
+    const argsText = '--headless "C:\\程序 文件\\node.exe" "C:\\仓库 目录\\scripts\\hub-auto-sync.mjs" sync --quiet --repo "C:\\仓库 目录" --home "C:\\用户 目录\\同步 测试"';
+    const expected = `${execute} ${argsText}`;
+    const saved = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+    assert.match(saved.taskRun, /conhost\.exe[^\n]*--headless/i);
+    saved.actions = [{Execute: execute, Arguments: argsText}];
+    saved.queries = 0; saved.psQueries = 0; saved.listQueries = 0;
+    fs.writeFileSync(fakeStore, JSON.stringify(saved));
+    // 旧实现只匹配英文/中文字段标签；本地化/乱码 LIST 标签确实无法被旧解析识别，新通道不读取 LIST 文本。
+    const legacyPath = (stdout) => stdout.match(/^\s*(?:Task To Run|要运行的任务):\s*(.*?)\s*$/im)?.[1] ?? null;
+    assert.equal(legacyPath(`Task To Run: ${saved.taskRun}\r\n`), saved.taskRun, '对照：英文标签仍能被旧解析识别');
+    for (const label of ['Ausführen von:                       ', 'Ҫ���е�����:                       ']) {
+      assert.equal(legacyPath(`${label}${saved.taskRun}\r\n`), null, `旧标签解析应无法识别 ${label.trim()}`);
+      const st = run({FAKE_SCHTASKS_QUERY_LABEL: label}, 'status', '--json', '--repo', main, '--home', h);
+      assert.equal(st.status, 0, st.stderr || st.stdout);
+      const info = JSON.parse(st.stdout);
+      assert.equal(info.installed, true, `${label.trim()}: ${st.stdout}`);
+      assert.equal(info.path, expected, '完整保留 Unicode/空格 Execute 与 Arguments');
+    }
+    const calls = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+    assert.equal(calls.listQueries, 0, 'status 不再解析 LIST 文本');
+    assert.ok(calls.psQueries >= 2, 'status 经假 PowerShell 结构化查询');
+    const human = run({FAKE_SCHTASKS_QUERY_LABEL: 'Ausführen von:                       '}, 'status', '--repo', main, '--home', h);
+    assert.equal(human.status, 0, human.stderr || human.stdout);
+    assert.match(human.stdout, /自动同步：已安装（AgentSkillsHubAutoSync）/);
+    assert.ok(human.stdout.split(/\r?\n/).includes(`任务文件：${expected}`), `人类输出应保留完整 Unicode 命令：${human.stdout}`);
+  });
+  check('15 Windows 仅接受单一真实 conhost --headless 动作；旧包装/备注/近似名/拼接标志均拒绝且 uninstall 不删同名任务', () => {
+    const tool = patchedModule('win-actions-tool', 'win32');
+    const h = path.join(tmp, 'win-actions-home');
+    const fakeStore = path.join(tmp, 'fake-schtasks-actions.json');
+    const run = (extra, ...a) => spawnSync(process.execPath, [tool, ...a],
+      {cwd: tmp, env: env(h, {FAKE_SCHTASKS_FILE: fakeStore, ...extra}), encoding: 'utf8', windowsHide: true});
+    const validRun = '"C:\\WINDOWS\\System32\\conhost.exe" --headless "C:\\Program Files\\nodejs\\node.exe"';
+    const badActions = [
+      ['旧 VBS 包装', [{Execute: 'wscript.exe', Arguments: 'old.vbs conhost.exe --headless node.exe'}], {Comment: 'conhost.exe --headless node.exe'}],
+      ['wscript 路径夹带 conhost', [{Execute: 'C:\\Windows\\System32\\wscript.exe', Arguments: 'old.vbs "C:\\WINDOWS\\System32\\conhost.exe" --headless "C:\\Program Files\\nodejs\\node.exe"'}], {}],
+      ['仅备注含 conhost', [{Execute: 'C:\\Windows\\System32\\cmd.exe', Arguments: '/c echo ok'}], {Comment: validRun}],
+      ['notconhost.exe', [{Execute: 'C:\\Windows\\System32\\notconhost.exe', Arguments: '--headless "C:\\Program Files\\nodejs\\node.exe"'}], {}],
+      ['--headlessXYZ 拼接标志', [{Execute: '"C:\\WINDOWS\\System32\\conhost.exe"', Arguments: '--headlessXYZ "C:\\Program Files\\nodejs\\node.exe"'}], {}],
+      ['"--headless"XYZ 闭引号后紧接字符', [{Execute: '"C:\\WINDOWS\\System32\\conhost.exe"', Arguments: '"--headless"XYZ "C:\\Program Files\\nodejs\\node.exe"'}], {}],
+      ['--headless 非首个独立参数', [{Execute: '"C:\\WINDOWS\\System32\\conhost.exe"', Arguments: '--verbose --headless "C:\\Program Files\\nodejs\\node.exe"'}], {}],
+      ['多个动作夹带旧包装', [{Execute: '"C:\\WINDOWS\\System32\\conhost.exe"', Arguments: '--headless "C:\\Program Files\\nodejs\\node.exe"'}, {Execute: 'wscript.exe', Arguments: 'old.vbs'}], {}],
+    ];
+    for (const [name, actions, extra] of badActions) {
+      fs.writeFileSync(fakeStore, JSON.stringify({queries: 0, psQueries: 0, listQueries: 0, creates: [], deletes: [], taskRun: validRun, actions, ...extra}));
+      const st = run({}, 'status', '--json', '--repo', main, '--home', h);
+      assert.equal(st.status, 0, `${name}: ${st.stderr || st.stdout}`);
+      const info = JSON.parse(st.stdout);
+      assert.equal(info.installed, false, `${name}: ${st.stdout}`);
+      assert.equal(info.path, null, `${name}: status.path 应为 null`);
+      const un = run({}, '--home', h, 'uninstall');
+      assert.equal(un.status, 0, `${name}: ${un.stderr || un.stdout}`);
+      const out = JSON.parse(un.stdout);
+      assert.equal(out.changed, false, `${name}: uninstall 不得改同名任务`);
+      assert.equal(out.state, 'not-installed', `${name}: ${un.stdout}`);
+      const saved = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+      assert.equal(saved.deletes.length, 0, `${name}: 不得发送 /Delete`);
+    }
+    fs.writeFileSync(fakeStore, JSON.stringify({queries: 0, creates: [], deletes: [], taskRun: null}));
+    const failed = run({FAKE_POWERSHELL_FAIL: '1'}, 'status', '--json', '--repo', main, '--home', h);
+    assert.equal(failed.status, 0, failed.stderr || failed.stdout);
+    const failInfo = JSON.parse(failed.stdout);
+    assert.equal(failInfo.installed, false);
+    assert.equal(failInfo.path, null);
+    assert.match(failInfo.runtimeReason || '', /计划任务未找到或查询失败/);
+    const badJson = run({FAKE_POWERSHELL_BAD_JSON: '1'}, 'status', '--json', '--repo', main, '--home', h);
+    assert.equal(badJson.status, 0, badJson.stderr || badJson.stdout);
+    const badInfo = JSON.parse(badJson.stdout);
+    assert.equal(badInfo.installed, false);
+    assert.equal(badInfo.path, null);
+    assert.match(badInfo.runtimeReason || '', /无法解析/);
+  });
+  check('16 Windows 根任务查询限定 -TaskPath，不被子目录同名任务误导', () => {
+    const tool = patchedModule('win-root-scope-tool', 'win32');
+    const h = path.join(tmp, 'win-root-scope-home');
+    const fakeStore = path.join(tmp, 'fake-schtasks-root-scope.json');
+    const run = (extra, ...a) => spawnSync(process.execPath, [tool, ...a],
+      {cwd: tmp, env: env(h, {FAKE_SCHTASKS_FILE: fakeStore, ...extra}), encoding: 'utf8', windowsHide: true});
+    const rootAction = {Execute: '"C:\\WINDOWS\\System32\\conhost.exe"', Arguments: '--headless "C:\\Program Files\\nodejs\\node.exe"'};
+    // 根任务不存在、仅子目录有同名任务：fake 只在查询未限定根路径时才返回子目录动作。
+    fs.writeFileSync(fakeStore, JSON.stringify({queries: 0, psQueries: 0, creates: [], deletes: [], taskRun: null, actions: [], subfolderActions: [rootAction]}));
+    const st = run({}, 'status', '--json', '--repo', main, '--home', h);
+    assert.equal(st.status, 0, st.stderr || st.stdout);
+    const info = JSON.parse(st.stdout);
+    assert.equal(info.installed, false, st.stdout);
+    assert.equal(info.path, null);
+    const un = run({}, '--home', h, 'uninstall');
+    assert.equal(un.status, 0, un.stderr || un.stdout);
+    assert.equal(JSON.parse(un.stdout).state, 'not-installed');
+    let saved = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+    assert.equal(saved.deletes.length, 0, '不得删除子目录同名任务');
+    assert.ok(saved.psQueries >= 2);
+    for (const script of saved.psScripts) {
+      assert.match(script, /Get-ScheduledTask\b[^\n]*-TaskPath\s+'\\'/, '传给 PowerShell 的查询必须限定根路径');
+    }
+    // 对照：根任务有效时，同一限定查询仍识别为已安装并返回完整命令。
+    saved = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+    saved.actions = [rootAction];
+    saved.psScripts = [];
+    fs.writeFileSync(fakeStore, JSON.stringify(saved));
+    const okStatus = run({}, 'status', '--json', '--repo', main, '--home', h);
+    assert.equal(okStatus.status, 0, okStatus.stderr || okStatus.stdout);
+    const okInfo = JSON.parse(okStatus.stdout);
+    assert.equal(okInfo.installed, true, okStatus.stdout);
+    assert.equal(okInfo.path, `${rootAction.Execute} ${rootAction.Arguments}`);
+    saved = JSON.parse(fs.readFileSync(fakeStore, 'utf8'));
+    assert.equal(saved.psScripts.length, 1);
+    assert.match(saved.psScripts[0], /Get-ScheduledTask\b[^\n]*-TaskPath\s+'\\'/);
   });
   for (let i = 0; i < cases.length; i++) {
     const t = cases[i];

@@ -262,6 +262,60 @@ function resolveExistingPath(p, label) {
   catch { return abs(p); }
 }
 
+// 读取计划任务的真实动作（不是 LIST 文本或备注）：Get-ScheduledTask 返回 Unicode 的 Execute/Arguments，
+// 经 UTF-8 JSON 交给 Node；统一转成数组以兼容零个、单个或多个动作。
+function scheduledTaskActions(taskName) {
+  const name = String(taskName).replace(/'/g, "''");
+  const script = [
+    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()',
+    `$t = Get-ScheduledTask -TaskName '${name}' -TaskPath '\\' -ErrorAction Stop`,
+    'ConvertTo-Json -InputObject @($t.Actions | ForEach-Object { [pscustomobject]@{ Execute = [string]$_.Execute; Arguments = [string]$_.Arguments } }) -Compress',
+  ].join('\n');
+  const query = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+    {encoding: 'utf8', timeout: 15_000, windowsHide: true});
+  if (!ok(query)) return {actions: null, error: query.error?.message || '计划任务未找到或查询失败'};
+  try {
+    const parsed = JSON.parse(String(query.stdout ?? '').replace(/^\uFEFF/, '').trim());
+    const list = parsed == null ? [] : Array.isArray(parsed) ? parsed : [parsed];
+    return {actions: list.filter((a) => a && typeof a === 'object' && !Array.isArray(a))};
+  } catch {
+    return {actions: null, error: '计划任务查询输出无法解析'};
+  }
+}
+
+// 取 Windows 命令行首个独立参数（支持双引号包住的首参数）；--headlessXYZ 等拼接值不会被当成 --headless。
+function firstTaskArgument(value) {
+  const s = String(value ?? '').replace(/^\s+/, '');
+  if (!s) return null;
+  if (s[0] === '"') {
+    const end = s.indexOf('"', 1);
+    if (end === -1) return null;
+    const rest = s.slice(end + 1);
+    if (rest !== '' && !/^[ \t]/.test(rest)) return null;
+    return s.slice(1, end);
+  }
+  return s.match(/^[^\s]+/)?.[0] ?? null;
+}
+
+// 仅接受唯一动作：可执行文件 basename 精确为 conhost.exe，首参数恰为 --headless，且不是旧 VBS 包装。
+function conhostTaskCommand(actions) {
+  if (!Array.isArray(actions) || actions.length !== 1) return null;
+  const action = actions[0];
+  if (typeof action.Execute !== 'string') return null;
+  if (action.Arguments != null && typeof action.Arguments !== 'string') return null;
+  const execute = action.Execute.trim();
+  const args = String(action.Arguments ?? '').trim();
+  if (!execute || /[\r\n]/.test(execute)) return null;
+  let binary = execute;
+  if (binary.length >= 2 && binary.startsWith('"') && binary.endsWith('"')) binary = binary.slice(1, -1).trim();
+  if (!binary || /["\r\n]/.test(binary)) return null;
+  if ((binary.split(/[\\/]/).pop() ?? '').toLowerCase() !== 'conhost.exe') return null;
+  if (firstTaskArgument(args)?.toLowerCase() !== '--headless') return null;
+  if (/wscript(?:\.exe)?|\.vbs\b/i.test(`${execute} ${args}`)) return null;
+  const shown = /^".*"$/.test(execute) || !/\s/.test(execute) ? execute : `"${execute}"`;
+  return args ? `${shown} ${args}` : shown;
+}
+
 function inspectService(p) {
   if (p.platform === 'darwin') {
     const contents = readFile(p.servicePath);
@@ -269,10 +323,9 @@ function inspectService(p) {
     return {installed: contents !== null && ok(loaded), loaded: ok(loaded), contents, service: OWNER, path: p.servicePath, ...(!ok(loaded) ? {runtimeReason: loaded.error?.message || `launchd 未加载（退出码 ${loaded.status}）`} : {})};
   }
   if (p.platform === 'win32') {
-    const task = spawnSync('schtasks.exe', ['/Query', '/TN', p.taskName, '/FO', 'LIST', '/V'], {encoding: 'utf8', timeout: 15_000, windowsHide: true});
-    const path = task.stdout?.match(/^\s*(?:Task To Run|要运行的任务):\s*(.*?)\s*$/im)?.[1] ?? null;
-    return {installed: path !== null && /conhost\.exe["']?\s+--headless/i.test(path) && !/wscript(?:\.exe)?|\.vbs\b/i.test(path),
-      service: p.taskName, path, ...(ok(task) ? {} : {runtimeReason: task.error?.message || '计划任务未找到或查询失败'})};
+    const task = scheduledTaskActions(p.taskName);
+    const path = conhostTaskCommand(task.actions);
+    return {installed: path !== null, service: p.taskName, path, ...(task.error ? {runtimeReason: task.error} : {})};
   }
   const crontab = spawnSync('crontab', ['-l'], {encoding: 'utf8', timeout: 5_000, windowsHide: true});
   const text = ok(crontab) ? crontab.stdout.replace(/^\uFEFF/, '') : '';
