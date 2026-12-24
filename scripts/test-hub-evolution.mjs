@@ -22,7 +22,10 @@ const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(HERE, 'hub-evolution.mjs');
 const store = await import(pathToFileURL(path.join(HERE, 'lib', 'evolution-store.mjs')).href);
 
-const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-evolution-test-')));
+// Windows CI runner 的 TEMP 可能是 8.3 短路径；生产 store/CLI 用 realpathSync.native 规范化，
+// 测试也必须优先用 native 真实路径，否则所有基于 tmpRoot 的 home/dir 断言都会与 CLI 输出不一致。
+const tempRootRaw = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-evolution-test-'));
+const tmpRoot = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(tempRootRaw) : fs.realpathSync(tempRootRaw);
 // 子进程的用户目录兜底也指向沙箱；即使实现错误地忽略 AGENT_ASSET_HOME，也不会碰到真实 home。
 const sandboxHome = path.join(tmpRoot, 'os-home-guard');
 let homeSeq = 0;
