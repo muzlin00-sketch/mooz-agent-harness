@@ -59,11 +59,11 @@
 - Git hooks：拉取、切换分支或变基后会静默运行 `reconcile --quiet --no-verify` 自动对账；推送前的 `pre-push` 会做私人内容扫描并运行 `verify`。本地钩子可以被 `git push --no-verify` 等 Git 参数绕过，不能替代人工隐私复核。
 - 自动同步默认**不启用**。通过 `mount --with-autosync` 或 `node scripts/hub-auto-sync.mjs install` 注册用户级定时任务后，只有同时满足“工作区干净、位于正常跟踪分支、本地不领先、确实落后上游”时才执行 `git fetch` 和 `git merge --ff-only @{u}`；遇到脏工作区、分叉、未配置上游、进行中的 Git 操作或网络错误时跳过并记录原因，**从不自动 `push`、`rebase`、`reset`、切分支或 stash**。状态与日志位于 `~/.agents/local`，用 `node scripts/hub-auto-sync.mjs status` 查看。定时任务绑定注册时的仓库路径与跟踪分支。CI 不启用自动同步。
 
-## 运行体检与经验复盘边界
+## 运行体检与证据驱动的技能维护边界
 
-- `node scripts/hub-doctor.mjs` 是只读体检：只读本地 Git 状态（不 fetch，ahead/behind 相对本地已知上游）、复用现有 status 检查，不联网、不调用模型、不自动修复；唯一写入是本机 `~/.agents/local/hub-doctor.state.json`（`--no-state` 可不写）。完整校验只在 `--verify` 时运行，耗时明显更长；它不替代 `verify` 或 pre-push 守卫。
-- `node scripts/hub-evolution.mjs` 与 DSH 采集插件只处理本机 `~/.agents/local/evolution/`：`inbox` 读摘要，`triage` 只在最新窗口出现未复盘信号时写证据包与 `state.json`（只记最近一次成功生成打包，不代表复盘完成），不调用模型、不联网、不写仓库、不读会话日志。当前只有 DSH Host 插件会写入信号；数据不跨机器同步，也不代表全部轮次。采集链路已在 Windows DSH 0.3.0-rc.4 实测：本地 bundle 安装 `application=applied`，真实子会话工具失败自动写入一条 `high` 信号（仅计数元数据）；其他 DSH 版本/平台、插件页显示与真实计划任务投递仍未验证，离线测试仍不等于全部验收。
-- 每日体检与每周复盘的任务**不由仓库自动安装**，需要用户/运维在 DSH Schedule 或宿主计划任务中另起独立会话运行；可选最小配置示例见手册第 7 节，仓库不创建、不启用任何任务。入口、空周成本与投递行为未在本仓验证。回放实验协议是手动的，仓库目前没有回放框架或已完成的提升结果。独立复盘、候选提案与发布边界见[运行体检与经验复盘手册](../skills/hub-maintenance/references/hub-evolution.md)。
+- `node scripts/hub-doctor.mjs` 是只读装配体检：只读本地 Git 状态（不 fetch，ahead/behind 相对本地已知上游）、复用现有 status 检查，不联网、不调用模型、不自动修复；唯一写入是本机 `~/.agents/local/hub-doctor.state.json`（`--no-state` 可不写）。完整校验只在 `--verify` 时运行，耗时明显更长；它不替代 `verify` 或 pre-push 守卫，也不测技能质量。技能有效性只能按[证据驱动的技能维护](../skills/hub-maintenance/references/skill-maintenance.md)的最小试点判断；无 verifier 的写作/咨询只靠人工反馈，不自动评分。
+- DSH 采集插件 `mooz-evolution-collector` **默认停用**；`node scripts/hub-evolution.mjs` 是只在排障时手动运行的 CLI，配套数据在 `~/.agents/local/evolution/`。它只保存计数元数据与 `session`/`turn` 指针，不联网、不调用模型、不读会话日志、不改仓库；`triage` 的 `state.json` 只记最近一次成功生成打包，不代表复盘完成；`manifest.head` 只是建包时的仓库 HEAD，不是实际加载版本。当前只有 DSH Host 插件可能写入信号，数据不跨机器同步，也不能回答哪个技能/为什么/是否有效。历史数据可丢弃；本机采集链路曾在 Windows DSH 0.3.0-rc.4 实测过安装与计数落盘，其他 DSH 版本/平台未验证，离线测试不等于效果验收。
+- 仓库不默认安装任何调度，也不自动改技能、提交或推送；采集插件当前默认停用且本机实际已停用，启用只作排障线索。技能有效性试点仍是手工的，仓库没有自动评估框架或已完成的提升结果。试点、证据与回滚边界见[证据驱动的技能维护](../skills/hub-maintenance/references/skill-maintenance.md)，实验性索引见[hub-evolution](../skills/hub-maintenance/references/hub-evolution.md)。
 
 ## 操作系统验证边界
 

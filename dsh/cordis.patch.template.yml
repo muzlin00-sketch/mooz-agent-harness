@@ -10,7 +10,7 @@
 #   - 官方内置插件随 DSH 自身更新，不纳入本模板的插件名单。
 #   - patch 层的 `config` 是整段替换而非深合并：保留某行时按其本机完整配置填写。
 #   - 安装包与参考版本见 ./plugins.manifest.json。
-#   - mooz-evolution-collector 是自带 bundle patch 的包，经 install_bundle 安装后自行声明启用行；本模板不重复列出。
+#   - mooz-evolution-collector 是实验性轮次索引，默认停用；自带 bundle patch，装后不采集，启用需在 profile 显式配置；本模板不重复列出。
 
 # ── 通用界面偏好（可按需保留）────────────────────────────────────────────────
 - id: ui-chat

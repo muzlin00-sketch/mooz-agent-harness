@@ -1,7 +1,7 @@
 ---
 name: hub-maintenance
 description: >
-  在本机挂载、同步或修改 Mooz Agent Harness（`mooz-agent-harness`）自身时使用：新机器/新克隆接入、拉取或变基后自动装配技能与提示词入口、刷新生成物、登记外置第三方技能、恢复 git hooks 与全量对账；也用于本机运行态体检（hub-doctor）与基于本地经验信号的复盘（hub-evolution）；不用于具体业务任务，也不替代 skill-authoring / knowledge-library / skill-governance 的内容治理判据。
+  在本机挂载、同步或修改 Mooz Agent Harness（`mooz-agent-harness`）自身时使用：新机器/新克隆接入、拉取或变基后自动装配技能与提示词入口、刷新生成物、登记外置第三方技能、恢复 git hooks 与全量对账；也用于本机运行态体检（hub-doctor）与证据驱动的技能维护（skill-maintenance）；不用于具体业务任务，也不替代 skill-authoring / knowledge-library / skill-governance 的内容治理判据。
 scope: universal
 ---
 
@@ -14,7 +14,7 @@ Mooz Agent Harness（仓库 `mooz-agent-harness`）的装配是声明式收敛�
 - 机械装配只走 [`scripts/hub-maintenance.mjs`](../../scripts/hub-maintenance.mjs) 的 `mount` / `reconcile` / `register-external`；判定规则仍归 `scripts/bootstrap-skills.mjs`、`scripts/link-agents.mjs`、`knowledge/tools/gen-readme.mjs`、`tools/gen-config-templates.mjs` 和 `tools/skill-governance.mjs`，本技能不另抄一份。
 - 内容怎么分类、怎么写、怎么归档、怎么校验，分别走 [skill-governance](../skill-governance/SKILL.md)、[skill-authoring](../skill-authoring/SKILL.md)、[knowledge-library](../knowledge-library/SKILL.md)；本技能只负责把它们的结果挂进体系并保持一致。
 - 维护脚本和定时同步都不自动 `git add/commit/push`，不自动改写用户技能或知识正文；不创建仓库内日志、缓存或第二份清单，不引入需要常驻的进程。冲突（自定义 `core.hooksPath`、同名实体、链接指向别处）必须停下报告，不覆盖、不删除。
-- **运行态体检与经验信号复盘**：`node scripts/hub-doctor.mjs` 只读检查本机装配、钩子、入口、链接与自动同步状态（默认 quick checks，仅 `--verify` 运行完整校验，耗时；默认只写 `~/.agents/local/hub-doctor.state.json`，`--no-state` 不写）。经验复盘先用 `node scripts/hub-evolution.mjs inbox` / `triage`：`triage` 只在新窗口内出现未复盘信号时生成脱敏证据包（写 `~/.agents/local/evolution/`），不调用模型、不读会话日志、不改仓库。DSH 采集插件 `mooz-evolution-collector` 只按异常/失败/重试与约 5% 抽样记账（Host-only、无 LLM、不 steer/inject、不改正式库）。复盘必须由独立干净上下文会话按[运行体检与经验信号复盘手册](references/hub-evolution.md)执行；Git 仓库是唯一真源，候选只留本地提案，不自动提交/推送。每日/每周调度不由本仓默认安装，需用户或运维按手册第 7 节的可选示例先手动试跑后再启用；仓库不创建计划任务或 schedule。
+- **运行态体检与证据驱动的技能维护**：`node scripts/hub-doctor.mjs` 是默认主线，只读检查本机装配、钩子、入口、链接与自动同步状态（默认 quick checks，仅 `--verify` 运行完整校验，耗时；默认只写 `~/.agents/local/hub-doctor.state.json`，`--no-state` 不写）；它只测装配/运行健康，不测技能质量。技能该不该改按[证据驱动的技能维护](references/skill-maintenance.md)判断：先分装配健康/触发使用/有效性，至少 2 个独立 case 复现才试点，证据不足不改。`hub-evolution` 与 DSH 采集插件 `mooz-evolution-collector` 是**默认停用**的实验性故障索引（只存计数元数据，不能回答哪个技能/为什么/是否有效）；仅在排障时按[实验性信号索引](references/hub-evolution.md)查看，不作为质量证据。Git 仓库是唯一真源，不默认安装任何调度，也不自动改技能或提交/推送。
 
 ## 推荐流程
 
@@ -31,13 +31,13 @@ Mooz Agent Harness（仓库 `mooz-agent-harness`）的装配是声明式收敛�
    - `tools/skill-governance.mjs verify`。
    生成物只改源、勿手改；`git diff` 里应同时看到源文件与生成物的对应变化。
 3. **新增外置第三方技能**（不随公开仓分发，如飞书 `lark-*`、即梦）：先通过官方 CLI/官方渠道安装，使其本机目录就绪，再运行 `node scripts/hub-maintenance.mjs register-external <name> --path <dir>`。它要求 `<dir>/SKILL.md` 存在，把 `<name>` 去重写入本机 `paths.container-external`，在技能总库和 Codex 视图建 Junction/符号链接，然后自动对账。它不复制技能内容、不把外置技能带进 Git、不覆盖同名实体或指向别处的链接；已登记但本机未安装的条目允许存在。
-4. **只改技能正文或知识文档**：若技能名、frontmatter 描述、目录结构或索引都没变，链接无需重建，但仍运行 `reconcile` 收敛生成物并做 `verify`。新建技能优先用 `node tools/skill-governance.mjs new <name> --category <档位>`，它已自动完成首次建链和生成物；不要手工复制已有技能制造平行维护。
+4. **只改技能正文或知识文档**：若技能名、frontmatter 描述、目录结构或索引都没变，链接无需重建，但仍运行 `reconcile` 收敛生成物并做 `verify`。新建技能优先用 `node tools/skill-governance.mjs new <name> --category <档位>`，它已自动完成首次建链和生成物；不要手工复制已有技能制造平行维护。技能该不该改、如何用最小证据验证见[证据驱动的技能维护](references/skill-maintenance.md)；未达证据条件不改。
 5. **优化体系而不是堆文件**：先查已有技能、知识条目与工具，优先原位更新并补齐引用；只有新职责独立、边界清楚时才新增。新增工具入口登记 `tools/registry.json` 或纳入既有维护脚本；测试纳入 `tools/run-checks.mjs`（或按注册表标记离线豁免并写明原因）；知识条目更新 `knowledge/index.json`。没有落入注册表/索引/入口的“孤儿”内容视为未完成。
 
 ## 验证与故障处理
 
 - 完成判据：`node scripts/hub-maintenance.mjs reconcile` 退出码 0，且输出 `终验通过：6 项全部为绿`；工作区只包含本次预期的源与生成物差异；`git status --short` 无本次产生的未跟踪临时文件或日志。
-- 体检：`node scripts/hub-doctor.mjs [--json] [--strict]`；需要当前 HEAD 的完整校验时加 `--verify`（耗时，结果写入状态文件的 `lastVerify`）。失败按输出的具体检查项修复后重跑，不用放宽检查或删状态文件“修复”；复盘入口与提案约束见[运行体检与经验信号复盘手册](references/hub-evolution.md)。
+- 体检：`node scripts/hub-doctor.mjs [--json] [--strict]`；需要当前 HEAD 的完整校验时加 `--verify`（耗时，结果写入状态文件的 `lastVerify`）。失败按输出的具体检查项修复后重跑，不用放宽检查或删状态文件“修复”；技能维护的试点、证据与回滚见[证据驱动的技能维护](references/skill-maintenance.md)，实验性信号索引见[hub-evolution](references/hub-evolution.md)（默认停用）。
 - 提交到公开仓前仍按 [skill-sync](../skill-sync/SKILL.md) 做隐私复核与敏感词检查，不把本机配置或 `local.json` 带入仓库；本命令不会代替这一步。
 - 常见故障：
   - `core.hooksPath 已设置...`：本机有自定义钩子，先合并再手动设为 `.githooks`，不要直接覆盖。

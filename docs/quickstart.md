@@ -87,11 +87,11 @@ node scripts/hub-auto-sync.mjs status
 
 自动同步只在工作区干净、位于正常跟踪分支且本地不领先、仅落后上游时，执行 `fetch` 和 `merge --ff-only`；从不自动 `push`、`rebase`、`reset`、切分支或 stash。不满足条件时会跳过并记录原因。详见[兼容性说明](compatibility.md#挂载钩子与自动同步的边界)。
 
-### 6. 运行体检与经验复盘（可选）
+### 6. 运行体检与证据驱动的技能维护（可选）
 
 - **装配体检**：每日或版本变化后运行 `node scripts/hub-doctor.mjs`。默认只跑 quick checks（仓库本地状态、钩子、提示词入口、技能装配、链接守卫、自动同步状态），不联网、不 fetch、不改仓库或 profile；唯一写入是 `~/.agents/local/hub-doctor.state.json`（`--no-state` 不写）。`--verify` 才运行完整校验，耗时明显更长并把 `lastVerify` 写入状态文件；`--strict` 把 warn 计为失败，`--json` 输出合法 JSON。
-- **经验信号**：安装 DSH 采集插件后，异常结束、工具失败/重试的轮次与约 5% 的正常成功轮次会以脱敏元数据写入 `~/.agents/local/evolution/inbox/`；插件只采集，不调用 AI、不打断会话、不改正式库，安装与回滚见 [DSH 插件基线](../dsh/README.md)。本机 Windows DSH 0.3.0-rc.4 已实测本地 bundle 安装与真实子会话工具失败写入一条 high 计数元数据信号；其他 DSH 版本/平台未验证。先运行 `node scripts/hub-evolution.mjs inbox` 看摘要；`node scripts/hub-evolution.mjs triage` 只在最新窗口（默认 50 条，`--max-signals` 可调）出现未复盘的新信号时在 `~/.agents/local/evolution/triage/<batchId>/` 下生成 `pack.md` 与 `manifest.json`；它不调用模型、不读会话日志、不改仓库，空收件箱或无新信号退出 0，`--force` 才强制重建。
-- **独立复盘**：由独立干净上下文会话按[运行体检与经验复盘手册](../skills/hub-maintenance/references/hub-evolution.md)执行，候选只写 `~/.agents/local/evolution/proposals/`，不自动改库、提交或推送。每日/每周调度当前不由仓库自动安装；需要时由用户或运维用 DSH Schedule 或宿主计划任务另起独立会话运行，可选最小配置示例见手册第 7 节。周度调度未安装/未实测，回放实验未执行。上述本地数据都在 Git 外且可丢弃，Git 仓库是唯一真源。
+- **证据驱动的技能维护**：`hub-doctor` 不测技能质量。技能是否该改按[证据驱动的技能维护](../skills/hub-maintenance/references/skill-maintenance.md)判断：先分装配健康 / 触发使用 / 有效性，归因正确后再做最小试点（3 个已知失败 + 2 个回归 + 1 个 holdout，当前版与候选版各跑一次）；没有可验证产物与 verifier 的写作/咨询只靠人工接受、返工与纠偏反馈。自动只留下线索、复现材料与候选草稿；判断、合并、回滚由人决定，不默认安装任何调度，也不自动改技能或提交/推送。
+- **实验性信号索引**：DSH 采集插件 `mooz-evolution-collector` 默认停用；`node scripts/hub-evolution.mjs` 是只在排障时手动运行的 CLI。它只保留计数元数据在 `~/.agents/local/evolution/`（Git 外、可丢弃），不能回答哪个技能/为什么/是否有效；仅作故障排查线索，不是质量证据。命令、数据与安全边界见[实验性信号索引](../skills/hub-maintenance/references/hub-evolution.md)；启停方式见 [DSH 插件基线](../dsh/README.md)。不推荐每日/每周 AI 复盘。
 
 ## 失败排查
 

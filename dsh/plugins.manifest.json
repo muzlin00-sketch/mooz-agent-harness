@@ -103,10 +103,10 @@
     {
       "name": "mooz-evolution-collector",
       "path": "dsh/plugins/evolution-collector",
-      "enabledByDefault": true,
-      "purpose": "宿主侧轮次结果采集器（Host-only 插件，bundle 包）：只监听 session/event，在内存累计后把异常、工具失败/重试与约 5% 确定性抽样的正常成功轮次的脱敏结果信号写入本机收件箱；不调用 LLM、不 steer/inject/followup、不改会话或正式库。",
-      "install": "bundle 包：在 DSH 中调用 `plugin_manager` 的 `install_bundle`，`target` 使用本仓 `dsh/plugins/evolution-collector` 目录在本机的绝对路径（入口为该目录下的 `index.js`，`package.json` 的 `dsh.bundle.patch` 引用自带 `cordis.patch.yml`）。包内 patch 声明默认 `enabled: true` 的插件行；无需在 `cordis.patch.template.yml` 重复添加 insert 行。本机 Windows DSH 0.3.0-rc.4 实测本地 bundle 安装 `application=applied`，真实子会话工具失败自动写入一条 `high` 信号（仅计数元数据）；其他 DSH 版本/平台未验证。",
-      "notes": "本机运维数据只在 `~/.agents/local/evolution/`（inbox、triage、state），不入库且可丢弃；信号与候选只是线索、不是真源。无 AI 推理、无自动改库/提交/推送。DSH 0.3.0-rc.4 的 `set_plugin` 只接收 `target`（entryId）/`enabled`，不能改 `config`：停用整个插件先用 `list_plugins` 找实际 entry（本机实测 `include:mooz-evolution-collector`，不同版本/安装以实际为准），再 `set_plugin(target=<entryId>, enabled=false)` 并查看返回的 `application`/`nextStep`；只想关闭采集而保留插件，在 profile 配置/补丁把其 `config.enabled` 设为 `false` 后重载（不是 `set_plugin`），或直接停用插件；彻底卸载用 `list_bundles`/`remove_bundle`（或当前工具支持的对应动作），不要手工删除包自带 patch 行。停用/卸载只停止后续写入，不自动删除历史信号。"
+      "enabledByDefault": false,
+      "purpose": "实验性轮次索引（Host-only 插件，bundle 包，默认停用）：启用后只监听 session/event，在内存累计后把异常、工具失败/重试与约 5% 确定性抽样的正常成功轮次的计数元数据写入本机收件箱；仅作故障排查线索，不能回答哪个技能/为什么/是否有效，不是质量证据；不调用 LLM、不 steer/inject/followup、不改会话或正式库、不自动改技能。",
+      "install": "实验性 bundle 包，默认停用（`enabledByDefault: false`）：在 DSH 中调用 `plugin_manager` 的 `install_bundle`，`target` 使用本仓 `dsh/plugins/evolution-collector` 目录在本机的绝对路径（入口为该目录下的 `index.js`，`package.json` 的 `dsh.bundle.patch` 引用自带 `cordis.patch.yml`）。装后默认不采集；无需在 `cordis.patch.template.yml` 重复添加 insert 行。要启用：在 profile 配置/补丁把该插件行的 `config.enabled` 显式设为 `true` 并确认插件行启用后重载；`set_plugin(target=<entryId>, enabled=...)` 只启停整个插件，不能改 `config`。本机此前实测 Windows DSH 0.3.0-rc.4 本地 bundle 安装 `application=applied`，启用后真实子会话工具失败会写入一条 `high` 计数元数据信号；仅作排障线索，其他版本/平台未验证。",
+      "notes": "本机运维数据只在 `~/.agents/local/evolution/`（inbox、triage、state），不入库且可丢弃；信号与候选只是排障线索、不是真源或质量证据。无 AI 推理、无自动改库/提交/推送、不自动调度。启停/卸载：默认停用；`list_plugins` 找实际 entry（本机此前实测 `include:mooz-evolution-collector`，以实际为准），`set_plugin(target=<entryId>, enabled=false)` 停用整个插件并看返回 `application`/`nextStep`；启用采集需在 profile 配置/补丁显式设 `config.enabled: true` 并确认插件行启用，`set_plugin` 不能改 `config`；彻底卸载用 `list_bundles`/`remove_bundle`（或当前工具支持的对应动作），不要手工删除包自带 patch 行。停用/卸载只停止后续写入，不自动删除历史信号。"
     }
   ]
 }

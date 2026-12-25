@@ -90,16 +90,14 @@ node tools/skill-governance.mjs verify
 
 想在不碰真实用户目录的情况下试跑，按[快速开始里的隔离试跑](docs/quickstart.md#隔离试跑可选)操作。失败时先看输出指出的具体检查组，再对照[失败排查](docs/quickstart.md#失败排查)。
 
-## 运行体检与经验复盘（可选）
+## 运行体检与证据驱动的技能维护
 
 ```sh
 node scripts/hub-doctor.mjs            # 只读体检；默认 quick checks
 node scripts/hub-doctor.mjs --verify   # 额外运行完整校验（耗时）
-node scripts/hub-evolution.mjs inbox   # 查看本机经验信号收件箱
-node scripts/hub-evolution.mjs triage  # 有新信号时生成脱敏证据包（不调用模型）
 ```
 
-`hub-doctor` 检查仓库本地状态、钩子、提示词入口、技能装配、链接守卫与自动同步状态，不联网、不改仓库、profile 或计划任务；唯一写入是本机 `~/.agents/local/hub-doctor.state.json`（`--no-state` 可关闭）。本地经验信号来自 DSH 采集插件 `mooz-evolution-collector`：它只按异常、工具失败/重试和正常成功约 5% 抽样记录脱敏元数据到 `~/.agents/local/evolution/`，不调用 LLM、不 steer/inject、不改正式库。两者数据都在 Git 外、可丢弃，仓库是唯一真源。独立 AI 复盘须由独立干净上下文会话按[运行体检与经验信号复盘手册](skills/hub-maintenance/references/hub-evolution.md)执行；每日/每周调度不随仓默认安装，可选运维配置示例见手册第 7 节。采集链路已在本机 Windows DSH 0.3.0-rc.4 实测（本地 bundle 安装与真实子会话工具失败写入一条 high 计数元数据信号）；其他 DSH 版本/平台、周度调度未安装/未实测，回放实验未执行。
+`hub-doctor` 只测装配/运行健康（仓库本地状态、钩子、提示词入口、技能装配、链接守卫与自动同步状态），不测技能质量；不联网、不改仓库、profile 或计划任务，唯一写入是本机 `~/.agents/local/hub-doctor.state.json`（`--no-state` 可关闭）。技能是否该改按[证据驱动的技能维护](skills/hub-maintenance/references/skill-maintenance.md)判断：区分装配健康、触发使用与有效性，至少 2 个独立 case 复现才做最小试点；自动只留下异常线索、复现材料与候选草稿，判断、合并、回滚由人决定。DSH 采集插件 `mooz-evolution-collector` **默认停用**；配套的 `hub-evolution` CLI 是实验性故障索引，仅在排障时手动运行，只存计数元数据，不能回答哪个技能/为什么/是否有效，见[实验性信号索引](skills/hub-maintenance/references/hub-evolution.md)。两者数据都在 Git 外、可丢弃，仓库是唯一真源；仓库不默认安装任何调度，也不自动改技能或提交/推送。
 
 ## 本机配置与安全
 

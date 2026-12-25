@@ -2,7 +2,7 @@
   "name": "mooz-evolution-collector",
   "version": "0.1.0",
   "private": true,
-  "description": "DSH 宿主侧轮次结果采集器：把工具失败、重试、异常结束与少量正常轮次的结果信号写入本机演化目录，不调用 AI，不修改会话或正式库。",
+  "description": "实验性轮次故障索引（默认停用）：仅显式启用时，把 DSH 轮次的白名单计数（工具调用、失败、重试）与结果分类写入本机本地目录；不含技能/任务标识、用户反馈或原文，不调用 AI，不修改会话或正式库。",
   "type": "module",
   "exports": {
     ".": "./index.js",

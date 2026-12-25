@@ -309,7 +309,7 @@
     },
     {
       "id": "hub-evolution",
-      "title": "本地经验信号收件箱与复盘证据包",
+      "title": "实验性故障信号索引（默认停用）",
       "path": "scripts/hub-evolution.mjs",
       "runtime": "node",
       "platforms": [
@@ -324,7 +324,7 @@
         "read-only",
         "write-local"
       ],
-      "notes": "零第三方依赖，不联网、不调用模型，数据均在 Git 外的 ~/.agents/local/evolution/（可丢弃缓存）。inbox 只读收件箱摘要与最近信号；triage 只取最新 N 条（默认 50）合法信号，仅当窗口内出现上次成功批次未记录的新信号时生成 triage/<batchId>/manifest.json 与 pack.md 并更新 state.json（--force 强制重建，空收件箱不创建）。不读会话日志、不改仓库或收件信号；证据包只含白名单元数据与会话/轮次指针，不含聊天原文、工具参数/输出；候选提案由独立复盘会话另写本机目录。"
+      "notes": "实验性、默认停用（对应采集插件 enabledByDefault:false；启用需在 profile 显式配置）。零第三方依赖，不联网、不调用模型，数据均在 Git 外的 ~/.agents/local/evolution/（可丢弃缓存）。inbox 只读收件箱摘要与最近信号；triage 只取最新 N 条（默认 50）合法信号，仅当窗口内出现上次成功批次未记录的新信号时生成 triage/<batchId>/manifest.json 与 pack.md 并更新 state.json（--force 强制重建，空收件箱不创建）；state 只记最近一次成功生成打包，不代表复盘完成。不读会话日志、不改仓库或收件信号；只保存计数元数据与会话/轮次指针，不含聊天原文、工具参数/输出，不能回答哪个技能/为什么/是否有效，不是质量证据；仅作故障排查线索，不自动改技能或调度。"
     },
     {
       "id": "image-call",

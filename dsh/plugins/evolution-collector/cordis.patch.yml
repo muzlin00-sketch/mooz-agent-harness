@@ -1,9 +1,10 @@
-# 演化信号采集器：只监听 session/event，把轮次级结果信号交给共享演化库落盘。
+# 实验性轮次故障索引：默认关闭；仅当在 profile 配置/补丁中显式把 config.enabled 设为 true 后才采集。
+# 只作故障索引（白名单计数），不是技能质量证据，也不代表自动进化。
 # 由 mooz-evolution-collector 的 package.json dsh.bundle.patch 引用；安装由插件管理器完成。
 - insert:
     - id: mooz-evolution-collector
       name: mooz-evolution-collector
       config:
-        enabled: true
+        enabled: false
         sampleOneIn: 20
         maxSignals: 200

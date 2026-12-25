@@ -1162,6 +1162,10 @@ test('包结构：manifest、locale、docs、icon、patch 与 README 元数据�
     assert.ok(manifest.files.includes(entry), `files 应包含 ${entry}`);
   }
   assert.ok(manifest.description.length > 20);
+  // 定位：实验性故障索引、默认停用、只做计数
+  assert.ok(manifest.description.includes('实验性'), 'package.json 描述应标明实验性');
+  assert.ok(manifest.description.includes('默认停用'), 'package.json 描述应标明默认停用');
+  assert.ok(manifest.description.includes('不含技能'), 'package.json 描述应说明不含技能/任务等额外信息');
 
   // locale：JSON 可解析、meta 完整；声明了 meta.detail 时文件必须存在
   for (const lang of ['en', 'zh']) {
@@ -1180,10 +1184,27 @@ test('包结构：manifest、locale、docs、icon、patch 与 README 元数据�
   // 英文标题句首大写（其余单词不应全大写，专有名词排除）
   const words = en.meta.title.split(/\s+/).slice(1).filter((word) => !['DSH', 'AI'].includes(word));
   for (const word of words) assert.notEqual(word, word.toUpperCase(), '英文标题应为句首大写');
+  // 中英文标题/描述与「实验性、默认停用、只做计数」口径一致
+  const zh = JSON.parse(await readFile(path.join(packageRoot, 'locale', 'zh.json'), 'utf8'));
+  assert.ok(zh.meta.title.includes('实验性') && zh.meta.title.includes('默认停用'), '中文标题应标明实验性与默认停用');
+  for (const needle of ['默认停用', '不能证明', '不会自动改进技能', '不含技能/任务标识、用户反馈或原文']) {
+    assert.ok(zh.meta.description.includes(needle), `中文描述应包含：${needle}`);
+  }
+  assert.ok(en.meta.title.includes('Experimental') && en.meta.title.includes('off by default'), '英文标题应标明实验性与默认停用');
+  for (const needle of [
+    'off by default',
+    'no skill or task identifiers, user feedback, or raw text',
+    'cannot prove',
+    'do not improve skills automatically',
+  ]) {
+    assert.ok(en.meta.description.includes(needle), `英文描述应包含：${needle}`);
+  }
 
   const detail = await readFile(path.join(packageRoot, 'docs', 'DETAIL.md'), 'utf8');
   assert.ok(detail.length > 200);
-  assert.ok(detail.includes('演化'));
+  for (const needle of ['实验性', '默认停用', 'config.enabled', '不能证明', '不会自动改进技能']) {
+    assert.ok(detail.includes(needle), `DETAIL 应说明：${needle}`);
+  }
 
   const icon = await readFile(path.join(packageRoot, 'icon.svg'), 'utf8');
   assert.ok(Buffer.byteLength(icon, 'utf8') < 256 * 1024);
@@ -1197,15 +1218,46 @@ test('包结构：manifest、locale、docs、icon、patch 与 README 元数据�
   assert.match(patch, /^\s*-\s*insert:\s*$/m);
   assert.match(patch, /^\s*-\s*id:\s*mooz-evolution-collector\s*$/m);
   assert.match(patch, /^\s*name:\s*mooz-evolution-collector\s*$/m);
-  assert.match(patch, /^\s*enabled:\s*true\s*$/m);
+  // 随包默认停用：enabled 必须为 false；sampleOneIn / maxSignals 数值保持不变
+  const shippedEnabled = /^\s*enabled:\s*(true|false)\s*$/m.exec(patch);
+  assert.ok(shippedEnabled, 'cordis.patch.yml 必须显式包含 enabled');
+  assert.equal(shippedEnabled[1], 'false', '随包补丁必须默认停用（config.enabled: false）');
+  assert.equal(/^\s*enabled:\s*true\s*$/m.test(patch), false, 'cordis.patch.yml 不应出现 enabled: true');
   assert.match(patch, /^\s*sampleOneIn:\s*20\s*$/m);
   assert.match(patch, /^\s*maxSignals:\s*200\s*$/m);
+  for (const needle of ['实验性', '默认关闭', '故障索引', '不是技能质量证据', '自动进化']) {
+    assert.ok(patch.includes(needle), `patch 注释应说明：${needle}`);
+  }
+  // 用随包配置值驱动 apply：默认停用 = 不注册监听器、不采集
+  const shippedCtx = fakeCtx();
+  apply(shippedCtx, { enabled: shippedEnabled[1] === 'true', sampleOneIn: 20, maxSignals: 200 });
+  assert.equal(shippedCtx.listeners.size, 0, '随包默认配置不应注册 session/event 监听器');
 
   const readme = await readFile(path.join(packageRoot, 'README.md'), 'utf8');
   for (const needle of ['只有三个字段', 'turn/end', 'sampleOneIn', 'enabled: false', '回滚', '验证', '不调用 AI', '幂等']) {
     assert.ok(readme.includes(needle), `README 应说明：${needle}`);
   }
   assert.ok(readme.includes('当前验证边界'), 'README 应如实写明验证边界');
+  // 新口径：实验性、默认停用、只做故障索引，不是技能质量证据，也不代表自动改进
+  for (const needle of [
+    '实验性轮次故障索引',
+    '默认停用',
+    '不是技能质量证据',
+    '不能证明某个技能有效',
+    '不会自动改进技能',
+    '不会生成经验或复盘条目',
+    '用户反馈',
+    '**不包含**：技能或任务标识、用户反馈',
+    '`toolCalls` / `toolFailures` / `retries` 三个计数',
+    '安装不会开始采集',
+    '显式设为 `true`',
+    '0.3.0-rc.4',
+    '当前本机',
+  ]) {
+    assert.ok(readme.includes(needle), `README 应说明：${needle}`);
+  }
+  assert.equal(readme.includes('默认 `enabled: true`'), false, 'README 不应再声称随包默认启用');
+  assert.equal(/默认\s*enabled:\s*true/.test(readme), false, 'README 不应出现默认启用配置');
   // 回滚说明必须区分：set_plugin 只能按 target/enabled 停用整个插件，不能修改 config；改 config 走 DSH 配置/补丁流程
   for (const needle of [
     'set_plugin(target=<entryId>, enabled=false)',

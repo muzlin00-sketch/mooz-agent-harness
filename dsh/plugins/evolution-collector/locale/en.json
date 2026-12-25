@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Evolution turn collector",
-    "description": "Writes turn-level outcome signals from DSH sessions to the local evolution directory (default ~/.agents/local/evolution): abnormal turns and turns with tool failures or retries as high-priority signals, plus a deterministic sample of about 5% of normal successful turns. It only collects counters, does not call AI services, and does not modify sessions or the official library. Disable it with enabled: false."
+    "title": "Experimental turn fault index (off by default)",
+    "description": "Experimental fault-index plugin, off by default: only after you explicitly set enabled to true in the profile config or patch and reload does it write turn-level whitelisted counters from DSH sessions (tool calls, failures, retries) and their outcome categories to a local directory (default ~/.agents/local/evolution). Abnormal turns become high-priority entries, and a deterministic sample of about 5% of normal successful turns is kept. Signals hold only counters and outcome categories; they contain no skill or task identifiers, user feedback, or raw text, cannot prove that a skill is effective, and do not improve skills automatically. The plugin does not call AI services or modify sessions or the official library."
   }
 }
